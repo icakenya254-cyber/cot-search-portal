@@ -360,7 +360,7 @@
           </table>
         </div>
 
-        <div id="mgrWithdrawalsTab" class="tab-content"><div class="statement-header"><h3>Withdrawal Periods &amp; Requests</h3><button class="btn-submit" style="width:auto;margin:0;background:var(--manager-color);" onclick="viewManagerApprovedWithdrawals()">Refresh</button></div><p style="color:#666;font-size:.85rem">Each opening cycle has its own period number. All individual requests, including multiple requests by the same member, are listed below.</p><h4>Withdrawal Period Directory</h4><input placeholder="Search period..." oninput="filterTableRows('managerWithdrawalsTableBody',this.value)"><table><thead><tr><th>Withdrawal Period</th><th>Amount Requested</th><th>Transaction Fees</th><th>Amount Received</th><th>Status</th><th>Actions</th></tr></thead><tbody id="managerWithdrawalsTableBody"><tr><td colspan="6" class="empty-state">Loading withdrawal periods...</td></tr></tbody></table><h4 style="margin-top:18px">Individual Withdrawal Requests</h4><input placeholder="Search member, ID, amount or status..." oninput="filterTableRows('managerWithdrawalRequestsBody',this.value)" style="width:100%;padding:9px;margin:8px 0"><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Period</th><th>Member</th><th>National ID</th><th>Requested</th><th>Fees</th><th>Receivable</th><th>Status</th><th>Actions</th></tr></thead><tbody id="managerWithdrawalRequestsBody"><tr><td colspan="9" class="empty-state">Loading withdrawal requests...</td></tr></tbody></table></div></div>
+        <div id="mgrWithdrawalsTab" class="tab-content"><div class="statement-header"><h3>Approved Withdrawal Periods</h3><button class="btn-submit" style="width:auto;margin:0;background:var(--manager-color);" onclick="viewManagerApprovedWithdrawals()">Refresh</button></div><p style="color:#666;font-size:.85rem">Only approved withdrawals are shown. Periods are ordered latest first, and each approved request is listed individually in the statement, including multiple withdrawals by the same member.</p><h4>Approved Withdrawal Period Directory</h4><input placeholder="Search period..." oninput="filterTableRows('managerWithdrawalsTableBody',this.value)"><table><thead><tr><th>Withdrawal Period</th><th>Amount Requested</th><th>Transaction Fees</th><th>Amount Received</th><th>Status</th><th>Actions</th></tr></thead><tbody id="managerWithdrawalsTableBody"><tr><td colspan="6" class="empty-state">Loading withdrawal periods...</td></tr></tbody></table><h4 style="margin-top:18px">Approved Individual Withdrawal Requests</h4><input placeholder="Search approved member, ID, amount or period..." oninput="filterTableRows('managerWithdrawalRequestsBody',this.value)" style="width:100%;padding:9px;margin:8px 0"><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Period</th><th>Member</th><th>National ID</th><th>Requested</th><th>Fees</th><th>Receivable</th><th>Status</th><th>Actions</th></tr></thead><tbody id="managerWithdrawalRequestsBody"><tr><td colspan="9" class="empty-state">Loading withdrawal requests...</td></tr></tbody></table></div></div>
         <!-- Manager Sub-Tab 2: Commission Wallet -->
         <div id="mgrCommissionsTab" class="tab-content">
           <div class="stats-grid">
@@ -483,9 +483,6 @@
           </div>
           <button type="submit" class="btn-submit">Save Loan Transaction</button>
         </form>
-        <div class="statement-section" style="margin-top:20px;"><div class="statement-header"><h3>Pending Member Loan Applications</h3><button class="btn-submit" style="width:auto;margin:0" onclick="loadPendingLoanApplications()">Refresh</button></div>
-          <input placeholder="Search applications by member, ID or reason..." oninput="filterTableRows('pendingLoanApplicationsBody',this.value)" style="width:100%;padding:9px;margin:8px 0"><table><thead><tr><th>Date</th><th>Member</th><th>National ID</th><th>Amount Applied</th><th>Period</th><th>Interest</th><th>Amount Received</th><th>Reason</th><th>Status / Action</th></tr></thead><tbody id="pendingLoanApplicationsBody"><tr><td colspan="9" class="empty-state">No pending applications.</td></tr></tbody></table>
-        </div>
         <div class="statement-section" style="margin-top:20px;box-shadow:none;padding:0;">
           <div class="statement-header"><h3>All Loans &amp; Repayment History</h3><button class="btn-submit" style="width:auto;margin:0;" onclick="loadLoanHistory()">Refresh History</button></div>
           <div class="stats-grid"><div class="stat-card"><h3>Total Loans Issued</h3><p id="loanIssuedTotal">KES 0.00</p></div><div class="stat-card accent"><h3>Total Repayments</h3><p id="loanRepaidTotal">KES 0.00</p></div><div class="stat-card target"><h3>Outstanding Loan Balance</h3><p id="loanOutstandingTotal">KES 0.00</p></div></div>
@@ -513,7 +510,7 @@
           <tbody id="adminWithdrawalsTableBody"><tr><td colspan="9" class="empty-state">No withdrawal requests.</td></tr>
           </tbody>
         </table>
-        <h3 style="font-size:1rem;margin:20px 0 10px;color:var(--primary-color);">Withdrawal Period Directory</h3>
+        <h3 style="font-size:1rem;margin:20px 0 10px;color:var(--primary-color);">Approved Withdrawal Period Directory</h3>
         <input placeholder="Search withdrawal periods..." oninput="filterTableRows('directorWithdrawalPeriodsBody',this.value)" style="width:100%;padding:9px;margin-bottom:8px">
         <table><thead><tr><th>Withdrawal Period</th><th>Amount Requested</th><th>Transaction Fees</th><th>Amount Received</th><th>Status</th><th>Actions</th></tr></thead><tbody id="directorWithdrawalPeriodsBody"><tr><td colspan="6" class="empty-state">No withdrawal periods.</td></tr></tbody></table>
       </div>
@@ -580,7 +577,7 @@
         <h4>Organisation Details</h4><div class="admin-grid"><div class="form-group"><label>Organisation Name</label><input id="organisationNameSetting" type="text" placeholder="Organisation name"></div><div class="form-group"><label>Address</label><input id="organisationAddressSetting" type="text" placeholder="Postal / physical address"></div><div class="form-group"><label>Contact</label><input id="organisationContactSetting" type="text" placeholder="Phone / email"></div><div class="form-group"><label>General Statement PDF Password</label><input id="generalStatementPasswordSetting" type="text" value="00000000" placeholder="Default 00000000"></div><div class="form-group"><label>Withdrawal Transaction Fee (KES)</label><input id="withdrawalTransactionFeeSetting" type="number" min="0" value="100"></div><div class="form-group"><label>Registration Fee (KES)</label><input id="registrationFeeSetting" type="number" min="0" value="100"></div></div>
         <h4 style="margin-top:18px;">Official Stamp / PDF Watermark Editor</h4><p style="color:#666;font-size:.85rem;">The stamp design is built into the system; no image upload is required. Edit the text below and it will update on exported PDFs. The stamp contains no payment-provider branding or sample payment wording.</p>
         <div class="admin-grid"><div class="form-group"><label>Stamp Header</label><input id="stampHeaderSetting" type="text" placeholder="CIRCLE OF TRUST"></div><div class="form-group"><label>Approval / Authorisation Line</label><input id="stampApprovalSetting" type="text" placeholder="Approved by the Management"></div><div class="form-group"><label>Statement Period</label><input id="stampPeriodSetting" type="text" placeholder="Statement Period"></div><div class="form-group"><label>Stamp Footer</label><input id="stampFooterSetting" type="text" placeholder="Official SACCO Document"></div></div><div id="stampPreview" style="margin:12px 0;max-width:420px;"></div>
-        <h4 style="margin-top:18px;">Withdrawal Window</h4><div class="admin-grid"><div class="form-group"><label>Withdrawal Opening Date</label><input type="date" id="withdrawalStartSetting"></div><div class="form-group"><label>Withdrawal Closing Date</label><input type="date" id="withdrawalEndSetting"></div></div>
+        <h4 style="margin-top:18px;">Withdrawal Window</h4><div class="admin-grid"><div class="form-group"><label>Default Monthly Withdrawal Day</label><input type="number" id="withdrawalDaySetting" min="1" max="28" value="28"><small style="color:#666">Default is the 28th of each month. Admin can change this day (1–28).</small></div><div class="form-group"><label>Withdrawal Opening Date</label><input type="date" id="withdrawalStartSetting"></div><div class="form-group"><label>Withdrawal Closing Date</label><input type="date" id="withdrawalEndSetting"></div></div>
         <p style="font-size:.85rem;color:#666;margin:8px 0;">Members can submit withdrawal requests only between the dates set here. Individual statement PDFs use the member's National ID as the opening password; general statements use the password above.</p><button class="btn-submit" style="max-width:240px;" onclick="saveOrganisationSettings()">Save Organisation Settings</button></div>
     </div>
     <!-- MEMBER PORTAL DASHBOARD -->
@@ -596,19 +593,7 @@
       <div id="memberSavingsTab" class="tab-content"><div class="statement-section"><div class="statement-header"><h2>My Savings &amp; Transaction History</h2><small style="color:#777;">View-only</small></div><input placeholder="Search savings history..." oninput="filterTableRows('transactionTableBody',this.value)" style="width:100%;padding:9px;margin-bottom:8px"><table><thead><tr><th>Date</th><th>Description</th><th class="text-right">Debit</th><th class="text-right">Credit</th><th class="text-right">Balance</th></tr></thead><tbody id="transactionTableBody"><tr><td colspan="5" class="empty-state">No transaction history.</td></tr></tbody></table></div></div>
 
       <div id="memberLoansTab" class="tab-content">
-        <div class="stats-grid"><div class="stat-card"><h3>Loan Due</h3><p id="memberLoanOutstanding">KES 0.00</p></div><div class="stat-card accent"><h3>Loan Transactions</h3><p id="memberLoanCount">0</p></div></div>
-        <div class="statement-section" style="margin-bottom:16px;"><div class="statement-header"><h2>Apply for a New Loan</h2><small>Maximum loan: 10% of your savings</small></div>
-          <form id="memberLoanRequestForm" class="admin-grid">
-            <div class="form-group"><label>Loan Amount Applied (KES)</label><input type="number" id="memberLoanApplyAmount" min="1" step="1" required></div>
-            <div class="form-group"><label>Loan Period</label><select id="memberLoanPeriod" required><option value="1">1 Month</option><option value="2">2 Months</option><option value="3">3 Months</option></select></div>
-            <div class="form-group"><label>Interest (KES 100 per month)</label><input id="memberLoanInterest" readonly value="100.00"></div>
-            <div class="form-group"><label>Loan Amount You Will Receive (KES)</label><input id="memberLoanNetAmount" readonly></div>
-            <div class="form-group" style="grid-column:1/-1"><label>Loan Reason</label><textarea id="memberLoanReason" rows="2" required placeholder="Explain why you need the loan"></textarea></div>
-            <div class="form-group"><label>Maximum Eligible Loan (10% of savings)</label><input id="memberLoanMaximum" readonly></div>
-            <button type="submit" class="btn-submit">Submit Loan Application</button>
-          </form><small style="color:#666">Interest is deducted upfront from the applied amount. Applications remain pending until approved by Admin.</small>
-        </div>
-        <div class="statement-section" style="margin-bottom:16px;"><div class="statement-header"><h2>My Loan Applications</h2></div><input placeholder="Search loan applications..." oninput="filterTableRows('memberLoanApplicationsBody',this.value)" style="width:100%;padding:9px;margin-bottom:8px"><table><thead><tr><th>Loan Date</th><th>Amount Applied</th><th>Loan Reason</th><th>Status</th></tr></thead><tbody id="memberLoanApplicationsBody"><tr><td colspan="4" class="empty-state">No loan applications.</td></tr></tbody></table></div>
+        <div class="stats-grid"><div class="stat-card"><h3>Outstanding Loan</h3><p id="memberLoanOutstanding">KES 0.00</p></div><div class="stat-card accent"><h3>Loan Transactions</h3><p id="memberLoanCount">0</p></div></div>
         <div class="statement-section"><div class="statement-header"><h2>My Loan &amp; Repayment History</h2><small style="color:#777;">View-only</small></div><input placeholder="Search loan history..." oninput="filterTableRows('memberLoanHistoryBody',this.value)" style="width:100%;padding:9px;margin-bottom:8px">
           <table><thead><tr><th>Date</th><th>Transaction</th><th class="text-right">Amount</th><th class="text-right">Outstanding Balance</th></tr></thead><tbody id="memberLoanHistoryBody"><tr><td colspan="4" class="empty-state">No loan history.</td></tr></tbody></table>
         </div>
@@ -815,6 +800,21 @@
           * Manager bonus of <strong>KES 15.00</strong> will be credited upon registration.
         </div>
         <button type="submit" class="btn-submit">Register Member & Collect KES 50</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: MANAGER EDIT MEMBER DETAILS -->
+  <div id="managerEditMemberModal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header"><h3>Update Member Details</h3><button class="close-btn" onclick="closeManagerEditMember()">&times;</button></div>
+      <form id="managerEditMemberForm" style="display:flex;flex-direction:column;gap:12px">
+        <input type="hidden" id="managerEditMemberKey">
+        <div class="form-group"><label>Member ID / National ID (read only)</label><input id="managerEditNationalId" type="text" readonly></div>
+        <div class="form-group"><label>Full Name</label><input id="managerEditName" type="text" required></div>
+        <div class="form-group"><label>Phone Number</label><input id="managerEditPhone" type="tel" required></div>
+        <div class="form-group"><label>Email</label><input id="managerEditEmail" type="email"></div>
+        <button class="btn-submit" type="submit">Save Member Details</button>
       </form>
     </div>
   </div>
@@ -1305,7 +1305,7 @@
         document.querySelectorAll("#adminPanel .tab-content").forEach(c=>c.classList.remove("active"));
         document.getElementById("tabBtnSavings").classList.add("active");
         document.getElementById("savingsTab").classList.add("active");
-        fetchSavingsTabSummary();fetchPendingWithdrawals();fetchAllMembers();loadStatementMemberOptions();if(!director){fetchAllManagers();loadRolesUsers();loadLoanHistory();loadPendingLoanApplications();}else{loadTransactionsDirectory();loadStaffOwnLedger("director");}
+        fetchSavingsTabSummary();fetchPendingWithdrawals();fetchAllMembers();loadStatementMemberOptions();if(!director){fetchAllManagers();loadRolesUsers();loadLoanHistory();}else{loadTransactionsDirectory();loadStaffOwnLedger("director");}
       } else if (userRole === 'manager') {
         document.getElementById("adminPanel").style.display = "none";
         document.getElementById("managerPortalContent").style.display = "block";
@@ -1331,62 +1331,16 @@
       tbody.innerHTML = savingsRows.length ? savingsRows.map(t => `<tr><td>${String(t.date || '').replace('T',' ')}</td><td>${t.desc || 'Transaction'} ${t.note ? '(' + t.note + ')' : ''}</td><td class="text-right">${t.debit !== '-' && t.debit != null ? money(t.debit) : '-'}</td><td class="text-right">${t.credit !== '-' && t.credit != null ? money(t.credit) : '-'}</td><td class="text-right"><strong>${money(t.balance)}</strong></td></tr>`).join('') : `<tr><td colspan="5" class="empty-state">No savings transactions recorded.</td></tr>`;
       const loanRows = transactions.filter(t => /loan issued|loan repayment|loan interest/i.test(String(t.desc || '')));
       document.getElementById('memberLoanCount').innerText = loanRows.length;
-      const maxEligible=Math.max(0,Number(member.savingsTotal||0)*0.10);
-      const maxEl=document.getElementById('memberLoanMaximum'); if(maxEl) maxEl.value=maxEligible.toFixed(2);
-      const loanApply=document.getElementById('memberLoanApplyAmount'); if(loanApply) loanApply.max=maxEligible.toFixed(2);
-      loadMemberLoanApplications();
       document.getElementById('memberLoanHistoryBody').innerHTML = loanRows.length ? loanRows.slice().reverse().map(t => { const amount = Number(t.credit !== '-' && t.credit != null ? t.credit : t.debit !== '-' && t.debit != null ? t.debit : 0); return `<tr><td>${String(t.date || '').replace('T',' ')}</td><td>${t.desc || 'Loan transaction'}</td><td class="text-right">${money(amount)}</td><td class="text-right">${money(t.balance)}</td></tr>`; }).join('') : `<tr><td colspan="4" class="empty-state">No loan or repayment history.</td></tr>`;
       loadMemberWithdrawalHistory();
     }
-
-    function updateMemberLoanQuote(){
-      const months=Number(document.getElementById('memberLoanPeriod')?.value||1),interest=months*100,amount=Number(document.getElementById('memberLoanApplyAmount')?.value||0);
-      const i=document.getElementById('memberLoanInterest'),n=document.getElementById('memberLoanNetAmount');if(i)i.value=interest.toFixed(2);if(n)n.value=Math.max(0,amount-interest).toFixed(2);
-    }
-    document.getElementById('memberLoanPeriod')?.addEventListener('change',updateMemberLoanQuote);
-    document.getElementById('memberLoanApplyAmount')?.addEventListener('input',updateMemberLoanQuote);
-    async function loadMemberLoanApplications(){
-      const body=document.getElementById('memberLoanApplicationsBody');if(!body||!currentLoggedInMemberData)return;
-      const snap=await get(ref(db,'loanApplications'));const all=snap.exists()?snap.val():{};
-      const rows=Object.values(all).filter(a=>a.memberKey===currentLoggedInMemberKey).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
-      body.innerHTML=rows.length?rows.map(a=>`<tr><td>${a.date||''}</td><td>KES ${Number(a.amount||0).toLocaleString()}</td><td>${a.reason||''}</td><td>${a.status||'Pending Approval'}</td></tr>`).join(''):`<tr><td colspan="4" class="empty-state">No loan applications yet.</td></tr>`;
-    }
-    document.getElementById('memberLoanRequestForm')?.addEventListener('submit',async e=>{
-      e.preventDefault();if(!currentLoggedInMemberKey||!currentLoggedInMemberData)return;
-      const amount=Number(document.getElementById('memberLoanApplyAmount').value),months=Number(document.getElementById('memberLoanPeriod').value),interest=months*100,reason=document.getElementById('memberLoanReason').value.trim(),maximum=Number(currentLoggedInMemberData.savingsTotal||0)*0.10;
-      if(!Number.isFinite(amount)||amount<=0){alert('Enter a valid loan amount.');return;}
-      if(![1,2,3].includes(months)){alert('Select a loan period of 1, 2 or 3 months.');return;}
-      if(amount>maximum){alert(`Loan amount cannot exceed 10% of your savings. Maximum: KES ${maximum.toLocaleString()}.`);return;}
-      if(amount<=interest){alert('The applied amount must be greater than the interest so that a positive amount can be received.');return;}
-      if(!reason){alert('Please enter the reason for the loan.');return;}
-      const id=String(Date.now()),date=getTodayFormatted(),request={memberKey:currentLoggedInMemberKey,nationalId:currentLoggedInMemberData.nationalId||'',memberName:currentLoggedInMemberData.name||'',amount,months,interest,amountReceived:amount-interest,reason,date,status:'Pending Approval',createdAt:getNowISOString()};
-      await set(ref(db,`loanApplications/${id}`),request);alert('Loan application submitted successfully. It is now Pending Approval.');
-      document.getElementById('memberLoanRequestForm').reset();updateMemberLoanQuote();await loadMemberLoanApplications();switchMemberTab('memberLoansTab');
-    });
-    window.loadPendingLoanApplications=async function(){
-      const body=document.getElementById('pendingLoanApplicationsBody');if(!body)return;const snap=await get(ref(db,'loanApplications'));const all=snap.exists()?snap.val():{};
-      const rows=Object.entries(all).filter(([id,a])=>String(a.status||'Pending Approval').toLowerCase()==='pending approval').sort((a,b)=>String(b[1].createdAt||'').localeCompare(String(a[1].createdAt||'')));
-      body.innerHTML=rows.length?rows.map(([id,a])=>`<tr><td>${a.date||''}</td><td>${a.memberName||''}</td><td>${a.nationalId||''}</td><td>KES ${Number(a.amount||0).toLocaleString()}</td><td>${a.months} month(s)</td><td>KES ${Number(a.interest||0).toLocaleString()}</td><td>KES ${Number(a.amountReceived||0).toLocaleString()}</td><td>${a.reason||''}</td><td><button class="btn-submit" style="width:auto;margin:2px;padding:7px 10px" onclick="approveMemberLoanApplication('${id}')">Approve</button></td></tr>`).join(''):`<tr><td colspan="9" class="empty-state">No pending applications.</td></tr>`;
-    };
-    window.approveMemberLoanApplication=async function(id){
-      const appSnap=await get(ref(db,`loanApplications/${id}`));if(!appSnap.exists()){alert('Loan application not found.');return;}const a=appSnap.val();if(String(a.status||'').toLowerCase()!=='pending approval'){alert('This application has already been processed.');return;}
-      const mSnap=await get(ref(db,`members/${a.memberKey}`));if(!mSnap.exists()){alert('Member account not found.');return;}const m=mSnap.val(),max=Number(m.savingsTotal||0)*0.10,amount=Number(a.amount||0);
-      if(amount>max){alert(`Cannot approve: current eligible limit is KES ${max.toLocaleString()}, below this application.`);return;}
-      m.transactions=Array.isArray(m.transactions)?m.transactions:[];m.loanBalance=Number(m.loanBalance||0)+amount;
-      m.transactions.push({date:getTodayFormatted(),desc:'Loan Issued',note:`Approved application ${id}; ${a.reason||''}`,debit:amount,credit:'-',balance:m.loanBalance});
-      m.transactions.push({date:getTodayFormatted(),desc:'Loan Interest Charged',note:`${a.months} month(s) at KES 100 per month; deducted upfront`,debit:'-',credit:Number(a.interest||0),balance:m.loanBalance});
-      await set(ref(db,`members/${a.memberKey}`),m);
-      await set(ref(db,`organisationTransactions/${Date.now()}`),{date:getTodayFormatted(),memberName:m.name||a.memberName,nationalId:m.nationalId||a.nationalId,transactionType:'Loan Interest',amount:Number(a.interest||0),debit:0,credit:Number(a.interest||0),total:Number(a.interest||0),note:`Loan application ${id}`});
-      await set(ref(db,`loanApplications/${id}`),{...a,status:'Approved',approvedAt:getNowISOString(),approvedBy:userRole||'admin'});
-      alert('Loan approved. The applied loan amount has been added to the member loan balance; interest was deducted from the amount disbursed.');loadPendingLoanApplications();loadLoanHistory();fetchSavingsTabSummary();
-    };
 
     window.switchMemberTab = function(tabId, event) {
       document.querySelectorAll('#portalContent .tab-content').forEach(el => el.classList.remove('active'));
       document.querySelectorAll('#memberTabsContainer .tab-btn').forEach(el => el.classList.remove('active'));
       const panel = document.getElementById(tabId); if (panel) panel.classList.add('active');
       if (event && event.currentTarget) event.currentTarget.classList.add('active');
-      if (tabId === 'memberWithdrawalsTab') loadMemberWithdrawalHistory(); if(tabId==='memberLoansTab'){loadMemberLoanApplications();updateMemberLoanQuote();}
+      if (tabId === 'memberWithdrawalsTab') loadMemberWithdrawalHistory();
     };
 
     async function loadMemberWithdrawalHistory() {
@@ -1565,12 +1519,12 @@
           <td class="text-right">KES ${(m.savingsTotal || 0).toLocaleString()}</td>
           <td class="text-right">KES ${(m.loanBalance || 0).toLocaleString()}</td>
           <td>
-            ${userRole === 'admin' ? `<div class="btn-action-group">
-              <button onclick="openAssignManagerModal('${m.key}', '${m.name.replace(/'/g, "\\'")}')" style="padding:4px 8px; font-size:0.8rem; cursor:pointer; background:var(--manager-color); color:white; border:none; border-radius:4px;">Assign Manager</button>
-              <button onclick="openAdminEditMemberModal('${m.key}')" style="padding:4px 8px; font-size:0.8rem; cursor:pointer;">Edit</button>
-              <button onclick="adminResetMemberPin('${m.key}', '${m.name.replace(/'/g, "\\'")}')" class="btn-danger" style="padding:4px 8px; font-size:0.8rem; cursor:pointer; border:none; border-radius:4px;">Reset PIN</button>
+            <div class="btn-action-group">
+              ${userRole === 'admin' ? `<button onclick="openAssignManagerModal('${m.key}', '${m.name.replace(/'/g, "\\'")}')" style="padding:4px 8px; font-size:0.8rem; cursor:pointer; background:var(--manager-color); color:white; border:none; border-radius:4px;">Assign Manager</button>` : ''}
+              ${(userRole === 'admin' || userRole === 'director') ? `<button onclick="openAdminEditMemberModal('${m.key}')" style="padding:4px 8px; font-size:0.8rem; cursor:pointer;">Edit Details</button>` : ''}
+              ${userRole === 'admin' ? `<button onclick="adminResetMemberPin('${m.key}', '${m.name.replace(/'/g, "\\'")}')" class="btn-danger" style="padding:4px 8px; font-size:0.8rem; cursor:pointer; border:none; border-radius:4px;">Reset PIN</button>` : ''}
               <button onclick="viewMemberHistory('${m.key}')" style="padding:4px 8px; font-size:0.8rem; cursor:pointer;">View History</button>
-            </div>` : 'View Only'}
+            </div>
           </td>
         </tr>
       `);
@@ -1616,6 +1570,31 @@
       fetchAllMembers();
     });
 
+    window.openManagerEditMember = async function(memberKey){
+      if(userRole!=='manager'){alert('Only the assigned manager can update member details.');return;}
+      const snap=await get(ref(db,`members/${memberKey}`));if(!snap.exists()){alert('Member record not found.');return;}
+      const m=snap.val();if(m.managerUsername!==currentManagerUsername){alert('You can only update members assigned to your manager account.');return;}
+      document.getElementById('managerEditMemberKey').value=memberKey;
+      document.getElementById('managerEditNationalId').value=m.nationalId||'';
+      document.getElementById('managerEditName').value=m.name||'';
+      document.getElementById('managerEditPhone').value=m.phone||'';
+      document.getElementById('managerEditEmail').value=m.email||'';
+      document.getElementById('managerEditMemberModal').style.display='flex';
+    };
+    window.closeManagerEditMember=function(){document.getElementById('managerEditMemberModal').style.display='none';};
+    document.getElementById('managerEditMemberForm').addEventListener('submit',async e=>{
+      e.preventDefault();if(userRole!=='manager'){alert('Only managers can update member details.');return;}
+      const key=document.getElementById('managerEditMemberKey').value;
+      const snap=await get(ref(db,`members/${key}`));if(!snap.exists()){alert('Member record not found.');return;}
+      const existing=snap.val();if(existing.managerUsername!==currentManagerUsername){alert('Permission denied: this member is not assigned to you.');return;}
+      const name=document.getElementById('managerEditName').value.trim().toUpperCase();
+      const phone=document.getElementById('managerEditPhone').value.trim();
+      const email=document.getElementById('managerEditEmail').value.trim();
+      if(!name||!phone){alert('Enter the member name and phone number.');return;}
+      await update(ref(db,`members/${key}`),{name,phone,email,detailsUpdatedAt:getNowISOString(),detailsUpdatedBy:currentManagerUsername});
+      alert('Member details updated successfully.');window.closeManagerEditMember();await fetchManagerMembers();
+    });
+
     async function fetchManagerMembers() {
       const snapshot = await get(child(ref(db), "members"));
       const tbody = document.getElementById("managerMembersTableBody");
@@ -1654,6 +1633,7 @@
           <td class="text-right">KES ${(m.loanBalance || 0).toLocaleString()}</td>
           <td>
             <button onclick="viewMemberHistory('${m.key}')" style="padding:4px 8px; font-size:0.8rem; cursor:pointer; background:var(--manager-color); color:white; border:none; border-radius:4px;">View Statement</button>
+            <button onclick="openManagerEditMember('${m.key}')" style="padding:4px 8px;font-size:.8rem;cursor:pointer;background:#1565c0;color:white;border:0;border-radius:4px;margin-left:4px">Edit Details</button>
           </td>
         </tr>
       `).join('');
@@ -1661,34 +1641,48 @@
 
     window.viewManagerApprovedWithdrawals=fetchManagerApprovedWithdrawals;
     async function fetchManagerApprovedWithdrawals(){
-      const snap=await get(child(ref(db),"withdrawals")),all=snap.exists()?Object.entries(snap.val()).map(([id,w])=>({id,...w})):[];
-      all.sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
+      const snap=await get(child(ref(db),"withdrawals"));
+      const all=snap.exists()?Object.entries(snap.val()).map(([id,w])=>({id,...w})):[];
+      const approvedRows=all.filter(w=>w.status==='Approved');
+      approvedRows.sort((a,b)=>new Date(b.approvedAt||b.date||0)-new Date(a.approvedAt||a.date||0));
       const periods={};
-      const periodSnap=await get(child(ref(db),"withdrawalPeriods")),savedPeriods=periodSnap.exists()?periodSnap.val():{};
-      Object.entries(savedPeriods).forEach(([id,p])=>{periods[id]={label:p.name||formatWithdrawalPeriod(p.closeDate||''),periodDate:p.closeDate||'',list:[]};});
-      all.forEach(w=>{
-        const pid=w.withdrawalPeriodId||('legacy_'+String(w.withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||w.date||'').slice(0,10));
-        const label=w.withdrawalPeriodName||formatWithdrawalPeriod(String(w.withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||w.date||'').slice(0,10));
-        if(!periods[pid])periods[pid]={label,periodDate:String(w.withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||w.date||'').slice(0,10),list:[]};
+      const periodSnap=await get(child(ref(db),"withdrawalPeriods"));
+      const savedPeriods=periodSnap.exists()?periodSnap.val():{};
+      approvedRows.forEach(w=>{
+        const dateText=String(w.withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||w.date||'').slice(0,10);
+        const pid=w.withdrawalPeriodId||('legacy_'+dateText);
+        const label=w.withdrawalPeriodName||formatWithdrawalPeriod(dateText);
+        if(!periods[pid])periods[pid]={label,periodDate:dateText,list:[]};
         periods[pid].list.push(w);
       });
-      const keys=Object.keys(periods).sort((a,b)=>{
-        const A=periods[a].periodDate||'',B=periods[b].periodDate||'';return B.localeCompare(A)||b.localeCompare(a);
+      // Only periods containing approved withdrawals appear in Director/Manager portals.
+      Object.entries(savedPeriods).forEach(([id,p])=>{
+        if(periods[id]){periods[id].label=p.name||periods[id].label;periods[id].periodDate=p.closeDate||periods[id].periodDate;}
       });
-      const body=document.getElementById('managerWithdrawalsTableBody');
-      const html=keys.length?keys.map(k=>{
-        const p=periods[k],list=p.list,approved=list.filter(w=>w.status==='Approved'),requested=list.reduce((n,w)=>n+Number(w.amount||0),0),fees=list.reduce((n,w)=>n+Number(w.transactionFee||0)+Number(w.registrationFee||0),0),received=approved.reduce((n,w)=>n+Number(w.amountReceived??(Number(w.amount||0)-Number(w.transactionFee||0)-Number(w.registrationFee||0))),0),todayStr=new Date().toISOString().slice(0,10),expired=!!p.periodDate&&todayStr>p.periodDate,status=expired?'Closed':list.every(w=>['Approved','Reversed','Rejected'].includes(w.status))?'Processed':list.some(w=>w.status==='Pending')?'Pending':'Approved';
-        return `<tr><td>${p.label}</td><td>KES ${requested.toLocaleString()}</td><td>KES ${fees.toLocaleString()}</td><td>KES ${received.toLocaleString()}</td><td>${status}</td><td><button onclick="viewWithdrawalPeriodStatement('${k}')">View Period Statement</button></td></tr>`;
-      }).join(''):`<tr><td colspan="6" class="empty-state">No withdrawal periods found.</td></tr>`;
-      if(body)body.innerHTML=html;
-      const directorBody=document.getElementById('directorWithdrawalPeriodsBody');if(directorBody)directorBody.innerHTML=html;
+      const keys=Object.keys(periods).sort((a,b)=>{
+        const A=periods[a].periodDate||'',B=periods[b].periodDate||'';
+        return B.localeCompare(A)||b.localeCompare(a);
+      });
+      const fmt=n=>'KES '+Number(n||0).toLocaleString('en-KE',{minimumFractionDigits:2,maximumFractionDigits:2});
+      const summaryHtml=keys.length?keys.map(k=>{
+        const period=periods[k],list=period.list;
+        const requested=list.reduce((n,w)=>n+Number(w.amount||0),0);
+        const fees=list.reduce((n,w)=>n+Number(w.transactionFee||0)+Number(w.registrationFee||0),0);
+        const received=list.reduce((n,w)=>n+Number(w.amountReceived??(Number(w.amount||0)-Number(w.transactionFee||0)-Number(w.registrationFee||0))),0);
+        const status=list.some(w=>w.reversalStatus==='Requested')?'Reversal Requested':list.some(w=>w.status==='Reversed')?'Partially Reversed':'Approved';
+        return `<tr><td><strong>${period.label}</strong></td><td>${fmt(requested)}</td><td>${fmt(fees)}</td><td>${fmt(received)}</td><td><span class="badge badge-credit">${status}</span></td><td><button onclick="viewWithdrawalPeriodStatement('${k}')">View Period Withdrawal Statement</button></td></tr>`;
+      }).join(''):`<tr><td colspan="6" class="empty-state">No approved withdrawal periods found.</td></tr>`;
+      const managerBody=document.getElementById('managerWithdrawalsTableBody');if(managerBody)managerBody.innerHTML=summaryHtml;
+      const directorBody=document.getElementById('directorWithdrawalPeriodsBody');if(directorBody)directorBody.innerHTML=summaryHtml;
       const reqBody=document.getElementById('managerWithdrawalRequestsBody');
-      if(reqBody)reqBody.innerHTML=all.length?all.map(w=>{
-        const fees=Number(w.transactionFee||0)+Number(w.registrationFee||0),net=Number(w.amountReceived??(Number(w.amount||0)-fees));
+      if(reqBody)reqBody.innerHTML=approvedRows.length?approvedRows.map(w=>{
+        const dateText=String(w.date||'').slice(0,10),dateParts=dateText.split('-'),date=dateParts.length===3?`${dateParts[2]}/${dateParts[1]}/${dateParts[0]}`:dateText;
+        const fees=Number(w.transactionFee||0)+Number(w.registrationFee||0);
+        const net=Number(w.amountReceived??(Number(w.amount||0)-fees));
         const period=w.withdrawalPeriodName||formatWithdrawalPeriod(String(w.withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||w.date||'').slice(0,10));
-        const actions=w.reversalStatus==='Requested'&&userRole==='admin'?`<button onclick="acceptWithdrawalReversal('${w.id}')">Accept Reversal</button>`:w.status==='Pending'?`<button onclick="approveWithdrawal('${w.id}','${w.memberKey}',${Number(w.amount||0)});setTimeout(fetchManagerApprovedWithdrawals,700)">Approve</button> <button class="btn-danger" onclick="rejectWithdrawal('${w.id}');setTimeout(fetchManagerApprovedWithdrawals,700)">Reject</button>`:w.status==='Approved'&&userRole==='director'&&!w.reversalStatus?`<button class="btn-danger" onclick="requestWithdrawalReversal('${w.id}')">Request Reversal</button>`:(w.reversalStatus?`Reversal: ${w.reversalStatus}`:'-');
-        return `<tr><td>${String(w.date||'').replace('T',' ')}</td><td>${period}</td><td>${w.name||'-'}</td><td>${w.nationalId||'-'}</td><td>KES ${Number(w.amount||0).toLocaleString()}</td><td>KES ${fees.toLocaleString()}</td><td>KES ${net.toLocaleString()}</td><td>${w.status||'Pending'}</td><td>${actions}</td></tr>`;
-      }).join(''):`<tr><td colspan="9" class="empty-state">No withdrawal requests found.</td></tr>`;
+        const action=userRole==='director'&&!w.reversalStatus?`<button class="btn-danger" onclick="requestWithdrawalReversal('${w.id}');setTimeout(fetchManagerApprovedWithdrawals,700)">Request Reversal</button>`:(w.reversalStatus?`Reversal: ${w.reversalStatus}`:'Approved');
+        return `<tr><td>${date}</td><td>${period}</td><td>${w.name||'-'}</td><td>${w.nationalId||'-'}</td><td>${fmt(w.amount)}</td><td>${fmt(fees)}</td><td>${fmt(net)}</td><td>${w.reversalStatus==='Requested'?'Reversal Requested':w.status}</td><td>${action}</td></tr>`;
+      }).join(''):`<tr><td colspan="9" class="empty-state">No approved withdrawal requests found.</td></tr>`;
     }
     function formatWithdrawalPeriod(iso){const d=new Date(iso+'T00:00:00');if(isNaN(d))return iso;const day=d.getDate(),suffix=(day%10===1&&day!==11)?'st':(day%10===2&&day!==12)?'nd':(day%10===3&&day!==13)?'rd':'th';return `${d.toLocaleString('en-GB',{month:'long'})} ${day}${suffix} ${d.getFullYear()}`;}
     window.viewWithdrawalPeriodStatement=async function(periodId){
@@ -1697,15 +1691,19 @@
       if(!rows.length){alert('No approved withdrawals exist for this period.');return;}
       const label=rows[0].withdrawalPeriodName||formatWithdrawalPeriod(String(rows[0].withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||rows[0].date||'').slice(0,10));
       const title=label+' Withdrawal Statement',win=window.open('','_blank');if(!win){alert('Allow pop-ups to view the period statement.');return;}
-      const trs=rows.map(w=>`<tr><td>${w.name||''}</td><td>${w.nationalId||''}</td><td>${Number(w.amount||0).toLocaleString()}</td><td>${Number(w.interest||w.loanInterest||0).toLocaleString()}</td><td>${Number(w.amountReceived??(Number(w.amount||0)-Number(w.transactionFee||0)-Number(w.registrationFee||0))).toLocaleString()}</td></tr>`).join('');
-      win.document.write(`<html><head><title>${title}</title><style>body{font-family:Arial;padding:28px}h2{color:#1b4d3e}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:8px;text-align:left}button{padding:10px 14px;background:#1b4d3e;color:white;border:0;border-radius:5px}@media print{button{display:none}}</style></head><body><h2>${organisationSettings.name||'Circle of Trust'}</h2><h3>${title}</h3><p>Date prepared: ${new Date().toLocaleString()}</p><button onclick="window.opener.exportWithdrawalPeriodPDF('${periodId}')">Export Approved Period PDF</button><table><thead><tr><th>Member</th><th>National ID</th><th>Amount Requested</th><th>Interest</th><th>Amount Receivable</th></tr></thead><tbody>${trs}</tbody></table></body></html>`);win.document.close();
+      const fmt=n=>Number(n||0).toLocaleString('en-KE',{minimumFractionDigits:2,maximumFractionDigits:2});
+      const dateFmt=value=>{const v=String(value||'').slice(0,10),p=v.split('-');return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:v;};
+      const totals=rows.reduce((t,w)=>{t.gross+=Number(w.amount||0);t.interest+=Number(w.interest||w.loanInterest||0);t.tx+=Number(w.transactionFee||0);t.reg+=Number(w.registrationFee||0);t.net+=Number(w.amountReceived??(Number(w.amount||0)-Number(w.transactionFee||0)-Number(w.registrationFee||0)));return t;},{gross:0,interest:0,tx:0,reg:0,net:0});
+      const trs=rows.map(w=>`<tr><td>${dateFmt(w.date)}</td><td>${w.nationalId||''}</td><td>${w.name||''}</td><td>${fmt(w.amount)}</td><td>${fmt(w.interest||w.loanInterest||0)}</td><td>${fmt(w.transactionFee||0)}</td><td>${fmt(w.registrationFee||0)}</td><td>${fmt(w.amountReceived??(Number(w.amount||0)-Number(w.transactionFee||0)-Number(w.registrationFee||0)))}</td></tr>`).join('');
+      win.document.write(`<html><head><title>${title}</title><style>body{font-family:Arial;padding:28px;color:#222}h2{color:#1b4d3e}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #ccc;padding:7px;text-align:left}.totals{display:flex;gap:16px;flex-wrap:wrap;margin:16px 0}.totals span{padding:9px;background:#f2f5f3;border-radius:5px}button{padding:10px 14px;background:#1b4d3e;color:white;border:0;border-radius:5px}@media print{button{display:none}}</style></head><body><h2>${organisationSettings.name||'Circle of Trust'}</h2><h3>${title}</h3><p>Date prepared: ${new Date().toLocaleString()}</p><div class="totals"><span>Gross Requested: KES ${fmt(totals.gross)}</span><span>Interest: KES ${fmt(totals.interest)}</span><span>Transaction Fees: KES ${fmt(totals.tx)}</span><span>Registration Fees: KES ${fmt(totals.reg)}</span><span>Net Receivable: KES ${fmt(totals.net)}</span></div><button onclick="window.print()">Print Statement</button> <button onclick="window.opener.exportWithdrawalPeriodPDF('${periodId}')">Export Password-Protected PDF</button><table><thead><tr><th>Date</th><th>Member ID</th><th>Member Name</th><th>Requested</th><th>Interest</th><th>Transaction Fee</th><th>Registration Fee</th><th>Receivable</th></tr></thead><tbody>${trs}</tbody></table></body></html>`);win.document.close();
     };
     window.exportWithdrawalPeriodPDF=async function(periodId){
       const snap=await get(child(ref(db),'withdrawals')),all=snap.exists()?Object.entries(snap.val()).map(([id,w])=>({id,...w})):[];
       const rows=all.filter(w=>(w.withdrawalPeriodId||('legacy_'+String(w.withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||w.date||'').slice(0,10)))===periodId&&w.status==='Approved').sort((a,b)=>new Date(b.approvedAt||b.date)-new Date(a.approvedAt||a.date));
       if(!rows.length){alert('No approved withdrawals to export.');return;}
       const label=rows[0].withdrawalPeriodName||formatWithdrawalPeriod(String(rows[0].withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||rows[0].date||'').slice(0,10)),filename=label.replace(/[^a-z0-9]+/gi,'-')+'-withdrawal-statement.pdf';
-      createProtectedPdf(label+' Withdrawal Statement',['Member','National ID','Amount Requested','Interest','Transaction Fee','Registration Fee','Amount Receivable'],rows.map(w=>[w.name||'',w.nationalId||'',String(w.amount||0),String(w.interest||w.loanInterest||0),String(w.transactionFee||0),String(w.registrationFee||0),String(w.amountReceived??(Number(w.amount||0)-Number(w.transactionFee||0)-Number(w.registrationFee||0)))]),organisationSettings.generalStatementPassword||'00000000',filename);
+      const dateFmt=value=>{const v=String(value||'').slice(0,10),p=v.split('-');return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:v;};
+      createProtectedPdf(label+' Withdrawal Statement',['Date','Member ID','Member Name','Amount Requested','Interest','Transaction Fee','Registration Fee','Amount Receivable'],rows.map(w=>[dateFmt(w.date),w.nationalId||'',w.name||'',String(w.amount||0),String(w.interest||w.loanInterest||0),String(w.transactionFee||0),String(w.registrationFee||0),String(w.amountReceived??(Number(w.amount||0)-Number(w.transactionFee||0)-Number(w.registrationFee||0)))]),organisationSettings.generalStatementPassword||'00000000',filename);
     };
     async function fetchManagerCommissions() {
       if (!currentManagerKey || currentManagerKey === 'admin') return;
@@ -1911,6 +1909,7 @@
     };
 
     window.openAdminEditMemberModal = async function(key) {
+      if (userRole !== 'admin' && userRole !== 'director') { alert('Only Admin or Director can edit member details.'); return; }
       const snapshot = await get(child(ref(db), `members/${key}`));
       if (!snapshot.exists()) return;
 
@@ -1926,6 +1925,7 @@
 
     document.getElementById("adminEditMemberForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (userRole !== 'admin' && userRole !== 'director') { alert('Permission denied: only Admin or Director can edit member details.'); return; }
       const key = document.getElementById("adminEditMemberKey").value;
       const nationalId = document.getElementById("adminEditNationalId").value.trim();
       const name = document.getElementById("adminEditMemberName").value.trim().toUpperCase();
@@ -1935,6 +1935,8 @@
         nationalId: nationalId,
         name: name,
         phone: phone,
+        detailsUpdatedAt: getNowISOString(),
+        detailsUpdatedBy: userRole,
       });
 
       alert("Member details updated successfully!");
@@ -2051,7 +2053,7 @@
       const setVal=(id,value)=>{const el=document.getElementById(id);if(el)el.value=value||'';};
       setVal('organisationNameSetting',organisationSettings.name||'Circle of Trust (COT)');setVal('organisationAddressSetting',organisationSettings.address);setVal('organisationContactSetting',organisationSettings.contact);
       setVal('generalStatementPasswordSetting',organisationSettings.generalStatementPassword||'00000000');setVal('withdrawalTransactionFeeSetting',organisationSettings.withdrawalTransactionFee??100);setVal('registrationFeeSetting',organisationSettings.registrationFee??100);setVal('stampHeaderSetting',organisationSettings.stampHeader||organisationSettings.name||'CIRCLE OF TRUST');setVal('stampApprovalSetting',organisationSettings.stampApproval||'Approved');setVal('stampPeriodSetting',organisationSettings.stampPeriod||'Statement Period');setVal('stampFooterSetting',organisationSettings.stampFooter||'Approved by Management');
-      setVal('withdrawalStartSetting',organisationSettings.withdrawalStartDate);setVal('withdrawalEndSetting',organisationSettings.withdrawalEndDate);if(organisationSettings.withdrawalStartDate&&organisationSettings.withdrawalEndDate&&!organisationSettings.activeWithdrawalPeriodId){await createWithdrawalPeriod(organisationSettings.withdrawalStartDate,organisationSettings.withdrawalEndDate);await set(ref(db,'organisationSettings'),organisationSettings);}organisationSettings.stamp=buildEditableStampData();renderStampPreview();checkWithdrawalWindow();
+      setVal('withdrawalDaySetting',organisationSettings.withdrawalDay??28);setVal('withdrawalStartSetting',organisationSettings.withdrawalStartDate);setVal('withdrawalEndSetting',organisationSettings.withdrawalEndDate);if(organisationSettings.withdrawalStartDate&&organisationSettings.withdrawalEndDate&&!organisationSettings.activeWithdrawalPeriodId){await createWithdrawalPeriod(organisationSettings.withdrawalStartDate,organisationSettings.withdrawalEndDate);await set(ref(db,'organisationSettings'),organisationSettings);}organisationSettings.stamp=buildEditableStampData();renderStampPreview();checkWithdrawalWindow();
     }
     ['organisationNameSetting','organisationAddressSetting','organisationContactSetting','stampHeaderSetting','stampApprovalSetting','stampPeriodSetting','stampFooterSetting'].forEach(id=>{document.addEventListener('input',e=>{if(e.target?.id===id){const map={organisationNameSetting:'name',organisationAddressSetting:'address',organisationContactSetting:'contact',stampHeaderSetting:'stampHeader',stampApprovalSetting:'stampApproval',stampPeriodSetting:'stampPeriod',stampFooterSetting:'stampFooter'};organisationSettings[map[id]]=e.target.value;renderStampPreview();}});});
     async function createWithdrawalPeriod(open,close){
@@ -2074,7 +2076,7 @@
       const val=id=>document.getElementById(id)?.value?.trim()||'';
       organisationSettings.name=val('organisationNameSetting')||'Circle of Trust (COT)';organisationSettings.address=val('organisationAddressSetting');organisationSettings.contact=val('organisationContactSetting');
       organisationSettings.generalStatementPassword=val('generalStatementPasswordSetting')||'00000000';organisationSettings.withdrawalTransactionFee=Math.max(0,Number(val('withdrawalTransactionFeeSetting')||0));organisationSettings.registrationFee=Math.max(0,Number(val('registrationFeeSetting')||0));organisationSettings.stampHeader=val('stampHeaderSetting')||organisationSettings.name;organisationSettings.stampApproval=val('stampApprovalSetting')||'Approved';organisationSettings.stampPeriod=val('stampPeriodSetting')||'Statement Period';organisationSettings.stampFooter=val('stampFooterSetting')||'Approved by Management';
-      const start=val('withdrawalStartSetting'),end=val('withdrawalEndSetting');if((start&&!end)||(!start&&end)||(start&&end&&end<start)){alert('Enter valid withdrawal opening and closing dates.');return;}
+      const withdrawalDay=Number(val('withdrawalDaySetting')||28);if(!Number.isInteger(withdrawalDay)||withdrawalDay<1||withdrawalDay>28){alert('Default monthly withdrawal day must be between 1 and 28.');return;}organisationSettings.withdrawalDay=withdrawalDay;const start=val('withdrawalStartSetting'),end=val('withdrawalEndSetting');if((start&&!end)||(!start&&end)||(start&&end&&end<start)){alert('Enter valid withdrawal opening and closing dates.');return;}
       const datesChanged=start!==organisationSettings.withdrawalStartDate||end!==organisationSettings.withdrawalEndDate;organisationSettings.withdrawalStartDate=start;organisationSettings.withdrawalEndDate=end;if(start&&end&&datesChanged)await createWithdrawalPeriod(start,end);organisationSettings.stamp=buildEditableStampData();
       await set(ref(db,'organisationSettings'),organisationSettings);renderStampPreview();await checkWithdrawalWindow();alert('Organisation details, stamp design, statement password and withdrawal dates saved.');
     };
