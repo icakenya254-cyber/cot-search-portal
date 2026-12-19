@@ -355,6 +355,7 @@
           <button id="tabBtnMgrLoans" class="tab-btn mgr-tab" onclick="switchManagerTab('mgrLoansTab', event)">My Loans</button>
           <button id="tabBtnMgrBranchLoans" class="tab-btn mgr-tab" style="display:none" onclick="switchManagerTab('mgrBranchLoansTab', event)">Branch Loans</button>
           <button id="tabBtnMgrBranchWd" class="tab-btn mgr-tab" style="display:none" onclick="switchManagerTab('mgrBranchWdTab', event)">Branch Withdrawals</button>
+          <button id="tabBtnMgrFines" class="tab-btn mgr-tab" style="display:none" onclick="switchManagerTab('mgrFinesTab', event)">Fines</button>
           <button id="tabBtnMgrActivity" class="tab-btn mgr-tab" onclick="switchManagerTab('mgrActivityTab', event)">Notifications <span id="mgrNotifBadge" style="display:none;background:var(--danger-color);color:#fff;border-radius:10px;padding:1px 7px;font-size:.75rem;margin-left:4px;">0</span></button>
           <button id="tabBtnMgrChat" class="tab-btn mgr-tab" onclick="switchManagerTab('mgrChatTab', event)">Chat <span id="mgrChatBadge" style="display:none;background:var(--danger-color);color:#fff;border-radius:10px;padding:1px 7px;font-size:.75rem;margin-left:4px;">0</span></button>
         </div>
@@ -456,7 +457,7 @@
             <div class="form-group"><label>Date</label><input type="date" id="bLoanDate" required></div>
             <button type="submit" class="btn-submit">Save Loan Transaction</button>
           </form>
-          <div class="stats-grid" style="margin-top:16px;"><div class="stat-card"><h3>Total Loans Issued</h3><p id="bLoanIssued">KES 0.00</p></div><div class="stat-card accent"><h3>Total Repayments</h3><p id="bLoanRepaid">KES 0.00</p></div><div class="stat-card target"><h3>Outstanding</h3><p id="bLoanOutstanding">KES 0.00</p></div></div>
+          <div class="stats-grid" style="margin-top:16px;"><div class="stat-card"><h3>Total Loans Issued</h3><p id="bLoanIssued">KES 0.00</p></div><div class="stat-card accent"><h3>Total Repayments</h3><p id="bLoanRepaid">KES 0.00</p></div><div class="stat-card target"><h3>Outstanding</h3><p id="bLoanOutstanding">KES 0.00</p></div><div class="stat-card manager"><h3>Interest Earned</h3><p id="bLoanInterest">KES 0.00</p></div></div>
           <input placeholder="Search branch loans..." oninput="filterTableRows('branchLoanHistoryBody',this.value)" style="width:100%;padding:9px;margin:8px 0">
           <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Member</th><th>National ID</th><th>Transaction</th><th class="text-right">Amount</th><th class="text-right">Outstanding</th></tr></thead><tbody id="branchLoanHistoryBody"></tbody></table></div>
         </div>
@@ -467,6 +468,31 @@
           <h3 style="font-size:1rem;margin-bottom:8px;">Pending Withdrawal Requests (your branch)</h3>
           <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Member</th><th>National ID</th><th class="text-right">Requested</th><th class="text-right">Fees</th><th class="text-right">Receivable</th><th>Actions</th></tr></thead><tbody id="branchPendingWithdrawalsBody"></tbody></table></div>
           <p style="font-size:.85rem;color:#666;margin-top:10px;">After the window closes, approve the period and set the receive date from the <b>Withdrawal Directory</b> tab.</p>
+        </div>
+        <div id="mgrFinesTab" class="tab-content">
+          <h3 style="font-size:1rem;margin-bottom:8px;">Record a Fine</h3>
+          <form class="admin-grid" onsubmit="saveBranchFine(event)">
+            <div class="form-group"><label>Member ID / National ID</label><input type="text" id="bFineNationalId" required></div>
+            <div class="form-group"><label>Fine Amount (KES)</label><input type="number" id="bFineAmount" min="1" step="any" required></div>
+            <div class="form-group"><label>Date</label><input type="date" id="bFineDate" required></div>
+            <div class="form-group"><label>Reason</label><input type="text" id="bFineReason" placeholder="e.g. Late attendance"></div>
+            <button type="submit" class="btn-submit">Save Fine</button>
+          </form>
+          <p style="font-size:.82rem;color:#666;margin:6px 0 0;">Fines are kept separately and are <b>not</b> added to the member's savings. Loan repayments are not added to savings either.</p>
+          <div class="stats-grid" style="margin-top:16px;">
+            <div class="stat-card"><h3>Total Fines Recorded</h3><p id="bFinesTotal">KES 0.00</p></div>
+            <div class="stat-card manager"><h3>Interest Earned</h3><p id="bFinesInterest">KES 0.00</p></div>
+            <div class="stat-card accent"><h3>Awaiting Distribution</h3><p id="bFinesPool">KES 0.00</p></div>
+            <div class="stat-card target"><h3>Already Paid Out</h3><p id="bFinesPaid">KES 0.00</p></div>
+            <div class="stat-card"><h3>Deducted (retained)</h3><p id="bFinesRetained">KES 0.00</p></div>
+          </div>
+          <h3 style="font-size:1rem;margin:16px 0 8px;">Interest &amp; Fines Sharing</h3>
+          <div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-bottom:6px;"><div class="form-group"><label>Amount deducted before sharing (%)</label><input type="number" id="bFineDeductPct" min="0" max="100" step="any" value="10"></div><button class="btn-submit" style="width:auto;margin:0" onclick="saveBranchDeductionPct()">Save Percentage</button></div>
+          <div id="bFinesPreview" style="background:#eef6fb;padding:10px;border-radius:8px;font-size:.88rem;margin-bottom:6px;"></div>
+          <small style="color:#666;display:block;margin-bottom:14px;">When a withdrawal period is approved, the total interest earned plus fines is reduced by the percentage above. The remainder is divided equally among all branch members and added on top of the amount each withdrawing member receives. Shares of members who do not withdraw are carried forward.</small>
+          <h3 style="font-size:1rem;margin-bottom:8px;">Fines Recorded</h3>
+          <input placeholder="Search fines..." oninput="filterTableRows('branchFinesBody',this.value)" style="width:100%;padding:9px;margin:4px 0 8px">
+          <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Member</th><th>National ID</th><th>Reason</th><th class="text-right">Amount</th><th>Status</th><th></th></tr></thead><tbody id="branchFinesBody"></tbody></table></div>
         </div>
         <div id="mgrProfileTab" class="tab-content"><div class="statement-section"><h3>My Profile</h3><div id="staffOwnProfile" class="stats-grid"><p>Loading account profile...</p></div></div></div>
         <div id="mgrSavingsTab" class="tab-content"><div class="statement-section"><div class="statement-header"><h3>My Savings & Transactions</h3><input placeholder="Filter transactions..." oninput="filterTableRows('staffOwnSavingsBody',this.value)"></div><table><thead><tr><th>Date</th><th>Transaction</th><th>Debit</th><th>Credit</th><th>Total</th></tr></thead><tbody id="staffOwnSavingsBody"></tbody></table></div></div>
@@ -1660,7 +1686,7 @@
         document.getElementById("adminPanel").style.display = "none";
         document.getElementById("managerPortalContent").style.display = "block";
         document.getElementById("managerWelcomeTitle").innerText = `💼 Manager Portal (${currentManagerUsername})`+(currentBranchRecord?` · ${currentBranchRecord.name}${isBranchHead?' (Branch Head)':''}`:'');
-        ['tabBtnMgrBranchLoans','tabBtnMgrBranchWd','branchAddSavingBtn','mgrAddMemberBtn'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=isBranchHead?'':'none';});
+        ['tabBtnMgrBranchLoans','tabBtnMgrBranchWd','tabBtnMgrFines','branchAddSavingBtn','mgrAddMemberBtn'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=isBranchHead?'':'none';});
         fetchManagerMembers();
         fetchManagerCommissions();
         loadStaffOwnLedger("manager");
@@ -2062,9 +2088,9 @@
       const title=label+' Withdrawal Statement',win=window.open('','_blank');if(!win){alert('Allow pop-ups to view the period statement.');return;}
       const fmt=n=>Number(n||0).toLocaleString('en-KE',{minimumFractionDigits:2,maximumFractionDigits:2});
       const dateFmt=value=>{const v=String(value||'').slice(0,10),p=v.split('-');return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:v;};
-      const totals=rows.reduce((t,w)=>{t.gross+=Number(w.amount||0);t.interest+=Number(w.interest||w.loanInterest||0);t.tx+=Number(w.transactionFee||0);t.reg+=Number(w.registrationFee||0);t.net+=Number(w.amountReceived??(Number(w.amount||0)-Number(w.transactionFee||0)-Number(w.registrationFee||0)));return t;},{gross:0,interest:0,tx:0,reg:0,net:0});
-      const commRows=await periodCommissionRows(periodId);const commTotal=commRows.reduce((n,c)=>n+c.amount,0);const trs=commRows.map(c=>`<tr><td>${dateFmt(c.date)}</td><td>COMMISSION</td><td>${c.name} - Commission Withdrawal</td><td>${fmt(c.amount)}</td><td>0.00</td><td>0.00</td><td>0.00</td><td>${fmt(c.amount)}</td></tr>`).join('')+rows.map(w=>`<tr><td>${dateFmt(w.date)}</td><td>${w.nationalId||''}</td><td>${w.name||''}</td><td>${fmt(w.amount)}</td><td>${fmt(w.interest||w.loanInterest||0)}</td><td>${fmt(w.transactionFee||0)}</td><td>${fmt(w.registrationFee||0)}</td><td>${fmt(w.amountReceived??(Number(w.amount||0)-Number(w.transactionFee||0)-Number(w.registrationFee||0)))}</td></tr>`).join('');
-      win.document.write(`<html><head><title>${title}</title><style>body{font-family:Arial;padding:28px;color:#222}h2{color:#1b4d3e}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #ccc;padding:7px;text-align:left}.totals{display:flex;gap:16px;flex-wrap:wrap;margin:16px 0}.totals span{padding:9px;background:#f2f5f3;border-radius:5px}button{padding:10px 14px;background:#1b4d3e;color:white;border:0;border-radius:5px}@media print{button{display:none}}</style></head><body><h2>${organisationSettings.name||'Circle of Trust'}</h2><h3>${title}</h3><p>Date prepared: ${new Date().toLocaleString()}</p><div class="totals"><span>Total Withdrawal Requested: KES ${fmt(totals.gross+commTotal)}</span><span>Interest: KES ${fmt(totals.interest)}</span><span>Total Charge Fees: KES ${fmt(totals.tx+totals.reg)}</span><span>Total Amount to Withdraw: KES ${fmt(totals.net+commTotal)}</span><span>Includes Commission Withdrawals: KES ${fmt(commTotal)}</span></div><button onclick="window.print()">Print Statement</button> <button onclick="window.opener.exportWithdrawalPeriodPDF('${periodId}')">Export Password-Protected PDF</button><table><thead><tr><th>Date</th><th>Member ID</th><th>Member Name</th><th>Requested</th><th>Interest</th><th>Transaction Fee</th><th>Registration Fee</th><th>Receivable</th></tr></thead><tbody>${trs}</tbody></table></body></html>`);win.document.close();
+      const totals=rows.reduce((t,w)=>{t.gross+=Number(w.amount||0);t.interest+=Number(w.interest||w.loanInterest||w.profitShare||0);t.tx+=Number(w.transactionFee||0);t.reg+=Number(w.registrationFee||0);t.net+=Number(w.amountReceived??(Number(w.amount||0)-Number(w.transactionFee||0)-Number(w.registrationFee||0)));return t;},{gross:0,interest:0,tx:0,reg:0,net:0});
+      const commRows=await periodCommissionRows(periodId);const commTotal=commRows.reduce((n,c)=>n+c.amount,0);const trs=commRows.map(c=>`<tr><td>${dateFmt(c.date)}</td><td>COMMISSION</td><td>${c.name} - Commission Withdrawal</td><td>${fmt(c.amount)}</td><td>0.00</td><td>0.00</td><td>0.00</td><td>${fmt(c.amount)}</td></tr>`).join('')+rows.map(w=>`<tr><td>${dateFmt(w.date)}</td><td>${w.nationalId||''}</td><td>${w.name||''}</td><td>${fmt(w.amount)}</td><td>${fmt(w.interest||w.loanInterest||w.profitShare||0)}</td><td>${fmt(w.transactionFee||0)}</td><td>${fmt(w.registrationFee||0)}</td><td>${fmt(w.amountReceived??(Number(w.amount||0)-Number(w.transactionFee||0)-Number(w.registrationFee||0)))}</td></tr>`).join('');
+      win.document.write(`<html><head><title>${title}</title><style>body{font-family:Arial;padding:28px;color:#222}h2{color:#1b4d3e}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #ccc;padding:7px;text-align:left}.totals{display:flex;gap:16px;flex-wrap:wrap;margin:16px 0}.totals span{padding:9px;background:#f2f5f3;border-radius:5px}button{padding:10px 14px;background:#1b4d3e;color:white;border:0;border-radius:5px}@media print{button{display:none}}</style></head><body><h2>${organisationSettings.name||'Circle of Trust'}</h2><h3>${title}</h3><p>Date prepared: ${new Date().toLocaleString()}</p><div class="totals"><span>Total Withdrawal Requested: KES ${fmt(totals.gross+commTotal)}</span><span>Interest: KES ${fmt(totals.interest)}</span><span>Total Charge Fees: KES ${fmt(totals.tx+totals.reg)}</span><span>Total Amount to Withdraw: KES ${fmt(totals.net+commTotal)}</span><span>Includes Commission Withdrawals: KES ${fmt(commTotal)}</span></div><button onclick="window.print()">Print Statement</button> <button onclick="window.opener.exportWithdrawalPeriodPDF('${periodId}')">Export Password-Protected PDF</button><table><thead><tr><th>Date</th><th>Member ID</th><th>Member Name</th><th>Requested</th><th>Interest &amp; Fines Share</th><th>Transaction Fee</th><th>Registration Fee</th><th>Receivable</th></tr></thead><tbody>${trs}</tbody></table></body></html>`);win.document.close();
     };
     window.exportWithdrawalPeriodPDF=async function(periodId){
       const snap=await get(child(ref(db),'withdrawals')),all=snap.exists()?Object.entries(snap.val()).map(([id,w])=>({id,...w})):[];
@@ -2072,7 +2098,7 @@
       if(!rows.length){alert('No approved withdrawals to export.');return;}
       const label=rows[0].withdrawalPeriodName||formatWithdrawalPeriod(String(rows[0].withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||rows[0].date||'').slice(0,10)),filename=label.replace(/[^a-z0-9]+/gi,'-')+'-withdrawal-statement.pdf';
       const dateFmt=value=>{const v=String(value||'').slice(0,10),p=v.split('-');return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:v;};
-      createProtectedPdf(label+' Withdrawal Statement',['Date','Member ID','Member Name','Amount Requested','Interest','Transaction Fee','Registration Fee','Amount Receivable'],(await periodCommissionRows(periodId)).map(c=>[dateFmt(c.date),'COMMISSION',c.name+' - Commission Withdrawal',String(c.amount),'0','0','0',String(c.amount)]).concat(rows.map(w=>[dateFmt(w.date),w.nationalId||'',w.name||'',String(w.amount||0),String(w.interest||w.loanInterest||0),String(w.transactionFee||0),String(w.registrationFee||0),String(w.amountReceived??(Number(w.amount||0)-Number(w.transactionFee||0)-Number(w.registrationFee||0)))])),organisationSettings.generalStatementPassword||'00000000',filename);
+      createProtectedPdf(label+' Withdrawal Statement',['Date','Member ID','Member Name','Amount Requested','Interest & Fines Share','Transaction Fee','Registration Fee','Amount Receivable'],(await periodCommissionRows(periodId)).map(c=>[dateFmt(c.date),'COMMISSION',c.name+' - Commission Withdrawal',String(c.amount),'0','0','0',String(c.amount)]).concat(rows.map(w=>[dateFmt(w.date),w.nationalId||'',w.name||'',String(w.amount||0),String(w.interest||w.loanInterest||w.profitShare||0),String(w.transactionFee||0),String(w.registrationFee||0),String(w.amountReceived??(Number(w.amount||0)-Number(w.transactionFee||0)-Number(w.registrationFee||0)))])),organisationSettings.generalStatementPassword||'00000000',filename);
     };
     async function fetchManagerCommissions() {
       try { renderManagerCommissionRates(); } catch (e) { console.warn(e); }
@@ -2687,6 +2713,7 @@
           <tr><td>Withdrawal fee</td><td class="text-right" style="${red}">${notifFmt(n.transactionFee)}</td></tr>
           <tr><td>Service fee</td><td class="text-right" style="${red}">${notifFmt(n.serviceFee)}</td></tr>
           ${Number(n.registrationFee||0)>0?`<tr><td>Registration fee (first withdrawal)</td><td class="text-right" style="${red}">${notifFmt(n.registrationFee)}</td></tr>`:''}
+          ${Number(n.profitShare||0)>0?`<tr><td>Your share of interest &amp; fines</td><td class="text-right" style="color:var(--success-color);font-weight:bold;">+ ${notifFmt(n.profitShare)}</td></tr>`:''}
           <tr><td><strong>Amount receivable</strong></td><td class="text-right" style="${red}">${notifFmt(n.amountReceivable)}</td></tr>
         </table></div>`;
     }
@@ -2733,9 +2760,9 @@
       if((userRole==='manager'&&(rec.branchId||'')!==currentBranchId)||(userRole==='director'&&rec.branchId)){alert('This period must be approved by its own Branch Head.');return;}
       const label=rec.name||accepted[0].withdrawalPeriodName||formatWithdrawalPeriod(close);
       const req=accepted.reduce((n,w)=>n+Number(w.amount||0),0),fees=accepted.reduce((n,w)=>n+Number(w.transactionFee||0)+Number(w.registrationFee||0),0);
-      pendingPeriodApproval={periodId,label,accepted};
+      const poolId=rec.branchId||MAIN_BRANCH_ID,pool=await computeBranchPool(poolId),memberKeys=[...new Set(accepted.map(w=>w.memberKey))];pendingPeriodApproval={periodId,label,accepted,poolId};
       document.getElementById('apprPeriodTitle').innerText=`Approve ${label}`;
-      document.getElementById('apprPeriodSummary').innerHTML=`<b>${accepted.length}</b> member withdrawal(s)<br>Total requested: <b>${notifFmt(req)}</b><br>Total fees: <b>${notifFmt(fees)}</b><br>Total receivable: <b>${notifFmt(req-fees)}</b>${pending?`<br><span style="color:#c0392b">${pending} request(s) are still Pending and will not be included.</span>`:''}`;
+      document.getElementById('apprPeriodSummary').innerHTML=`<b>${accepted.length}</b> member withdrawal(s)<br>Total requested: <b>${notifFmt(req)}</b><br>Total fees: <b>${notifFmt(fees)}</b><br>Total receivable: <b>${notifFmt(req-fees)}</b>${poolPreviewHtml(pool,memberKeys.length)}${pending?`<br><span style="color:#c0392b">${pending} request(s) are still Pending and will not be included.</span>`:''}`;
       const d=document.getElementById('apprReceiveDate');d.value='';d.min=today;
       document.getElementById('approvePeriodModal').style.display='flex';
     };
@@ -2745,17 +2772,22 @@
       const receiveDate=document.getElementById('apprReceiveDate').value;
       if(!receiveDate){alert('Select the date members will receive their withdrawal.');return;}
       const now=getNowISOString();
+      const pool=await computeBranchPool(p.poolId),firstOfMember={};
+      [...p.accepted].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))).forEach(w=>{if(!firstOfMember[w.memberKey])firstOfMember[w.memberKey]=w.id;});
+      const withdrawers=Object.keys(firstOfMember).length,shareEach=pool.share,paidOut=Math.round(shareEach*withdrawers*100)/100;
       for(const w of p.accepted){
+        const topUp=firstOfMember[w.memberKey]===w.id?shareEach:0;
         const mSnap=await get(ref(db,`members/${w.memberKey}`)),m=mSnap.exists()?mSnap.val():{},tx=Array.isArray(m.transactions)?m.transactions:[];
         const i=tx.findIndex(t=>t.withdrawalId===w.id&&!t.reversal);
         let totalSaved=Number(w.amount||0);
         if(i>=0){let j=-1;for(let k=i-1;k>=0;k--){if(tx[k].desc==='Savings Withdrawal'){j=k;break;}}
           totalSaved=tx.slice(j+1,i).filter(t=>!/loan|reversal/i.test(String(t.desc||''))).reduce((n,t)=>n+(t.credit==='-'||t.credit==null?0:Number(t.credit)||0),0);}
         const serviceFee=Number(w.serviceFee||0),transactionFee=Number(w.withdrawalFee??(Number(w.transactionFee||0)-serviceFee)),registrationFee=Number(w.registrationFee||0);
-        await set(ref(db,`notifications/${w.memberKey}/${w.id}`),{type:'WITHDRAWAL_SUCCESS',createdAt:now,periodId:p.periodId,periodName:p.label,receiveDate,withdrawalId:w.id,requested:Number(w.amount||0),totalSaved,transactionFee,serviceFee,registrationFee,amountReceivable:Number(w.amountReceived??(Number(w.amount||0)-transactionFee-serviceFee))});
-        await update(ref(db,`withdrawals/${w.id}`),{periodApproved:true,receiveDate,periodApprovedAt:now});
+        await set(ref(db,`notifications/${w.memberKey}/${w.id}`),{type:'WITHDRAWAL_SUCCESS',createdAt:now,periodId:p.periodId,periodName:p.label,receiveDate,withdrawalId:w.id,requested:Number(w.amount||0),totalSaved,transactionFee,serviceFee,registrationFee,profitShare:topUp,amountReceivable:Number(w.amountReceived??(Number(w.amount||0)-transactionFee-serviceFee))+topUp});
+        await update(ref(db,`withdrawals/${w.id}`),topUp>0?{periodApproved:true,receiveDate,periodApprovedAt:now,profitShare:topUp,amountReceivedBeforeShare:Number(w.amountReceived||0),amountReceived:Number(w.amountReceived??(Number(w.amount||0)-Number(w.transactionFee||0)-Number(w.registrationFee||0)))+topUp}:{periodApproved:true,receiveDate,periodApprovedAt:now});
       }
       await update(ref(db,`withdrawalPeriods/${p.periodId}`),{name:p.label,status:'Approved',periodApproved:true,receiveDate,approvedAt:now,approvedBy:currentManagerUsername||'director'});
+      try{await recordPoolDistribution(p,pool,shareEach,withdrawers,paidOut,now);}catch(pe){console.warn('Pool distribution failed',pe);}
       closeApprovePeriod();pendingPeriodApproval=null;
       alert(`Period approved. ${p.accepted.length} member(s) notified. Receive date: ${receiveDate}.`);
       logAction(`${p.label} approved by ${currentManagerUsername||userRole}. ${p.accepted.length} member(s) notified. Receive date: ${receiveDate}. Reversal is no longer possible for this period.`,{branchId:(p.accepted[0]&&p.accepted[0].branchId)||'',type:'PERIOD'});
@@ -2810,17 +2842,17 @@
     window.loadBranchLoans=async function(){
       if(!isBranchHead)return;
       const dEl=document.getElementById('bLoanDate');if(dEl&&!dEl.value)dEl.value=new Date().toISOString().slice(0,10);
-      const snap=await get(ref(db,'members')),rows=[];let issued=0,repaid=0,out=0;
+      const snap=await get(ref(db,'members')),rows=[];let issued=0,repaid=0,out=0,intr=0;
       Object.entries(snap.exists()?snap.val():{}).forEach(([k,m])=>{
         if((m.branchId||'')!==currentBranchId)return;out+=Number(m.loanBalance||0);
         (m.transactions||[]).forEach(t=>{if(!/loan issued|loan repayment|loan interest/i.test(String(t.desc||'')))return;
           const a=Number(t.debit!=='-'&&t.debit!=null?t.debit:(t.credit!=='-'&&t.credit!=null?t.credit:0))||0;
-          if(/loan issued/i.test(t.desc))issued+=a;else if(/repayment/i.test(t.desc))repaid+=a;
+          if(/loan issued/i.test(t.desc))issued+=a;else if(/repayment/i.test(t.desc))repaid+=a;else if(/interest/i.test(t.desc))intr+=a;
           rows.push({date:t.date||'',name:m.name||'',id:m.nationalId||k,type:t.desc||'',amount:a,balance:Number(m.loanBalance||0)});});
       });
       rows.sort((a,b)=>parseCommDate(b.date)-parseCommDate(a.date));
       document.getElementById('branchLoanHistoryBody').innerHTML=rows.length?rows.map(r=>`<tr><td>${String(r.date).replace('T',' ')}</td><td>${r.name}</td><td>${r.id}</td><td>${r.type}</td><td class="text-right">${commFmt(r.amount)}</td><td class="text-right">${commFmt(r.balance)}</td></tr>`).join(''):'<tr><td colspan="6" class="empty-state">No loans or repayments recorded.</td></tr>';
-      document.getElementById('bLoanIssued').innerText=commFmt(issued);document.getElementById('bLoanRepaid').innerText=commFmt(repaid);document.getElementById('bLoanOutstanding').innerText=commFmt(out);
+      document.getElementById('bLoanIssued').innerText=commFmt(issued);document.getElementById('bLoanRepaid').innerText=commFmt(repaid);document.getElementById('bLoanOutstanding').innerText=commFmt(out);{const ie=document.getElementById('bLoanInterest');if(ie)ie.innerText=commFmt(intr);}
     };
     window.saveBranchLoan=async function(e){
       e.preventDefault();
@@ -3703,6 +3735,87 @@
       loadRoleAssignments(); loadRolesUsers();
     };
 
+
+    // ---------- Fines, interest earned & sharing at withdrawal ----------
+    const DEFAULT_POOL_DEDUCTION_PCT=10;
+    const r2=n=>Math.round((Number(n)||0)*100)/100;
+    const poolIdOfMember=m=>(m&&m.branchId)||MAIN_BRANCH_ID;
+    async function getPoolLedger(poolId){
+      const s=await get(ref(db,`poolLedger/${poolId}`)),l=s.exists()?s.val():{};
+      const pct=(l.deductionPct===undefined||l.deductionPct===null||l.deductionPct==='')?DEFAULT_POOL_DEDUCTION_PCT:Number(l.deductionPct);
+      return {deductionPct:Number.isFinite(pct)?Math.min(100,Math.max(0,pct)):DEFAULT_POOL_DEDUCTION_PCT,interestDistributed:Number(l.interestDistributed||0),carryForward:Number(l.carryForward||0),retainedTotal:Number(l.retainedTotal||0),paidTotal:Number(l.paidTotal||0)};
+    }
+    async function computeBranchPool(poolId){
+      const [mS,fS,ledger]=await Promise.all([get(ref(db,'members')),get(ref(db,'fines')),getPoolLedger(poolId)]);
+      const members=Object.entries(mS.exists()?mS.val():{}).filter(([k,m])=>poolIdOfMember(m)===poolId);
+      let interestTotal=0;
+      members.forEach(([k,m])=>(m.transactions||[]).forEach(t=>{if(/loan interest/i.test(String(t.desc||''))){interestTotal+=Number(t.debit!=='-'&&t.debit!=null?t.debit:0)||0;}}));
+      const fines=Object.entries(fS.exists()?fS.val():{}).map(([id,f])=>({id,...f})).filter(f=>(f.poolId||MAIN_BRANCH_ID)===poolId).sort((a,b)=>String(b.createdAt||b.date||'').localeCompare(String(a.createdAt||a.date||'')));
+      const active=fines.filter(f=>f.status!=='Voided'),pendingFines=active.filter(f=>!f.distributedPeriodId);
+      const finesTotal=active.reduce((n,f)=>n+Number(f.amount||0),0),finesPending=pendingFines.reduce((n,f)=>n+Number(f.amount||0),0);
+      const interestPending=Math.max(0,interestTotal-ledger.interestDistributed);
+      const newPool=r2(interestPending+finesPending),deduction=r2(newPool*ledger.deductionPct/100),net=r2(newPool-deduction);
+      const distributable=r2(net+ledger.carryForward),count=members.length,share=count?Math.floor(distributable/count*100)/100:0;
+      return {ledger,fines,pendingFines,finesTotal,finesPending,interestTotal,interestPending,newPool,deduction,net,carry:ledger.carryForward,distributable,count,share,pct:ledger.deductionPct};
+    }
+    function poolPreviewHtml(pool,withdrawers){
+      if(!pool||pool.distributable<=0)return '';
+      return `<hr style="margin:8px 0;border:0;border-top:1px solid #cfd8dc"><b>Interest &amp; fines top-up</b><br>Interest earned + fines: <b>${notifFmt(pool.newPool)}</b><br>Deducted (${pool.pct}%): <b>${notifFmt(pool.deduction)}</b>${pool.carry>0?`<br>Carried forward from earlier: <b>${notifFmt(pool.carry)}</b>`:''}<br>Shared equally among <b>${pool.count}</b> branch member(s): <b>${notifFmt(pool.share)}</b> each<br>Added to <b>${withdrawers}</b> withdrawing member(s): <b>${notifFmt(r2(pool.share*withdrawers))}</b>`;
+    }
+    async function recordPoolDistribution(p,pool,shareEach,withdrawers,paidOut,now){
+      if(pool.distributable<=0&&pool.newPool<=0)return;
+      const upd={};
+      pool.pendingFines.forEach(f=>{upd[`fines/${f.id}/distributedPeriodId`]=p.periodId;upd[`fines/${f.id}/distributedAt`]=now;});
+      upd[`poolLedger/${p.poolId}/interestDistributed`]=r2(pool.ledger.interestDistributed+pool.interestPending);
+      upd[`poolLedger/${p.poolId}/carryForward`]=r2(pool.distributable-paidOut);
+      upd[`poolLedger/${p.poolId}/retainedTotal`]=r2(pool.ledger.retainedTotal+pool.deduction);
+      upd[`poolLedger/${p.poolId}/paidTotal`]=r2(pool.ledger.paidTotal+paidOut);
+      upd[`poolDistributions/${p.poolId}/${p.periodId}_${Date.now()}`]={periodId:p.periodId,periodName:p.label,at:now,by:currentManagerUsername||userRole||'',interest:r2(pool.interestPending),fines:r2(pool.finesPending),deductionPct:pool.pct,deduction:pool.deduction,carriedIn:pool.carry,shared:pool.distributable,members:pool.count,sharePerMember:shareEach,withdrawingMembers:withdrawers,paidOut,carriedOut:r2(pool.distributable-paidOut)};
+      await update(ref(db),upd);
+    }
+    window.loadBranchFines=async function(){
+      if(userRole!=='manager'||!isBranchHead)return;
+      const dEl=document.getElementById('bFineDate');if(dEl&&!dEl.value)dEl.value=new Date().toISOString().slice(0,10);
+      const pool=await computeBranchPool(currentBranchId),set_=(id,v)=>{const e=document.getElementById(id);if(e)e.innerText=v;};
+      set_('bFinesTotal',commFmt(pool.finesTotal));set_('bFinesInterest',commFmt(pool.interestTotal));set_('bFinesPool',commFmt(pool.newPool+pool.carry));set_('bFinesPaid',commFmt(pool.ledger.paidTotal));set_('bFinesRetained',commFmt(pool.ledger.retainedTotal));
+      const pe=document.getElementById('bFineDeductPct');if(pe&&document.activeElement!==pe)pe.value=pool.pct;
+      const pv=document.getElementById('bFinesPreview');
+      if(pv)pv.innerHTML=pool.distributable>0?`If a withdrawal period were approved now: interest + fines of <b>${commFmt(pool.newPool)}</b>, less ${pool.pct}% (<b>${commFmt(pool.deduction)}</b>)${pool.carry>0?`, plus <b>${commFmt(pool.carry)}</b> carried forward`:''}, leaves <b>${commFmt(pool.distributable)}</b> to share equally among <b>${pool.count}</b> member(s) = <b>${commFmt(pool.share)}</b> each, added to each member who withdraws.`:'Nothing is waiting to be distributed yet.';
+      const body=document.getElementById('branchFinesBody');
+      body.innerHTML=pool.fines.length?pool.fines.map(f=>{const st=f.status==='Voided'?'Voided':(f.distributedPeriodId?'Shared at withdrawal':'Awaiting distribution'),cls=f.status==='Voided'?'badge-debit':(f.distributedPeriodId?'badge-credit':'badge-pending');return `<tr><td>${esc(String(f.date||'').replace('T',' '))}</td><td>${esc(f.name||'-')}</td><td>${esc(f.nationalId||'-')}</td><td>${esc(f.reason||'-')}</td><td class="text-right">${commFmt(f.amount)}</td><td><span class="badge ${cls}">${st}</span></td><td>${(!f.distributedPeriodId&&f.status!=='Voided')?`<button class="btn-danger" onclick="voidBranchFine('${f.id}')">Void</button>`:''}</td></tr>`;}).join(''):'<tr><td colspan="7" class="empty-state">No fines recorded.</td></tr>';
+    };
+    window.saveBranchFine=async function(e){
+      e.preventDefault();
+      if(userRole!=='manager'||!isBranchHead){alert('Only the Branch Head can record fines.');return;}
+      const nationalId=document.getElementById('bFineNationalId').value.trim(),amount=parseFloat(document.getElementById('bFineAmount').value),date=document.getElementById('bFineDate').value||getTodayFormatted(),reason=document.getElementById('bFineReason').value.trim();
+      if(!Number.isFinite(amount)||amount<=0){alert('Enter a valid fine amount.');return;}
+      const match=await findMemberByNationalId(nationalId);
+      if(!match){alert('Member with ID '+nationalId+' not found!');return;}
+      if(poolIdOfMember(match.data)!==currentBranchId){alert('This member is not in your branch.');return;}
+      const id=Date.now();
+      await set(ref(db,`fines/${id}`),{poolId:currentBranchId,memberKey:match.key,name:match.data.name||'',nationalId:match.data.nationalId||nationalId,amount,reason,date,recordedBy:currentManagerUsername||'',createdAt:getNowISOString(),status:'Recorded'});
+      alert(`Fine of KES ${amount.toLocaleString()} recorded for ${match.data.name||match.data.nationalId}. It has not been added to their savings.`);
+      logAction(`Fine of KES ${amount.toLocaleString()} recorded for ${match.data.name||match.data.nationalId}${reason?' ('+reason+')':''}`,{branchId:currentBranchId,memberKey:match.key,type:'FINE',memberText:`A fine of KES ${amount.toLocaleString()} was recorded on your account${reason?' ('+reason+')':''}.`});
+      document.getElementById('bFineNationalId').value='';document.getElementById('bFineAmount').value='';document.getElementById('bFineReason').value='';
+      loadBranchFines();
+    };
+    window.voidBranchFine=async function(id){
+      if(userRole!=='manager'||!isBranchHead){alert('Only the Branch Head can void fines.');return;}
+      const s=await get(ref(db,`fines/${id}`));if(!s.exists())return;const f=s.val();
+      if(f.distributedPeriodId){alert('This fine has already been shared at a withdrawal and cannot be voided.');return;}
+      if(!confirm(`Void the fine of KES ${Number(f.amount||0).toLocaleString()} for ${f.name||'this member'}?`))return;
+      await update(ref(db,`fines/${id}`),{status:'Voided',voidedAt:getNowISOString(),voidedBy:currentManagerUsername||''});
+      logAction(`Fine of KES ${Number(f.amount||0).toLocaleString()} for ${f.name||'member'} was voided`,{branchId:currentBranchId,type:'FINE'});
+      loadBranchFines();
+    };
+    window.saveBranchDeductionPct=async function(){
+      if(userRole!=='manager'||!isBranchHead){alert('Only the Branch Head can change this.');return;}
+      const v=parseFloat(document.getElementById('bFineDeductPct').value);
+      if(!Number.isFinite(v)||v<0||v>100){alert('Enter a percentage between 0 and 100.');return;}
+      await update(ref(db,`poolLedger/${currentBranchId}`),{deductionPct:v});
+      alert(`Saved. ${v}% will be deducted from interest + fines before sharing.`);loadBranchFines();
+    };
+
     window.switchManagerTab = function(tabId, e) {
       document.querySelectorAll('#managerPortalContent .mgr-tab').forEach(b => b.classList.remove('active'));
       document.querySelectorAll('#managerPortalContent .tab-content').forEach(c => c.classList.remove('active'));
@@ -3714,6 +3827,7 @@
       if (tabId === 'mgrWithdrawalsTab') fetchManagerApprovedWithdrawals();
       if (tabId === 'mgrBranchLoansTab') loadBranchLoans();
       if (tabId === 'mgrBranchWdTab') loadBranchPending();
+      if (tabId === 'mgrFinesTab') loadBranchFines();
       if (tabId === 'mgrActivityTab') loadActivityFeed('tab');
       if (tabId === 'mgrChatTab') openChatUI();
       if (tabId === 'mgrProfileTab' || tabId === 'mgrSavingsTab' || tabId === 'mgrLoansTab') loadStaffOwnLedger("manager");
