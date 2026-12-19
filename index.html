@@ -50,6 +50,9 @@
       font-weight: 600;
     }
     .auth-btn:hover { background: rgba(255, 255, 255, 0.3); }
+    #memberLogoutBtn { display: none !important; }
+    .profile-item { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: #fff; color: var(--text-color); padding: 11px 14px; font-size: 0.9rem; cursor: pointer; }
+    .profile-item:hover { background: #f1f5f4; }
 
     .login-card {
       background: var(--card-bg);
@@ -285,6 +288,14 @@
         <button id="bellBtn" class="auth-btn" style="display:none;position:relative;font-size:1rem;padding:4px 10px;" title="Notifications" onclick="openBellNotifications()">🔔<span id="bellBadge" style="display:none;position:absolute;top:-6px;right:-6px;background:var(--danger-color);color:#fff;border-radius:10px;padding:1px 6px;font-size:.7rem;font-weight:bold;">0</span></button>
         <select id="roleSwitcher" class="auth-btn" style="display:none;cursor:pointer;" title="Switch role" onchange="switchActiveRole(this.value)"></select>
         <button id="memberLogoutBtn" class="auth-btn" style="display:none;" onclick="logoutAll()">Logout</button>
+        <div id="profileMenu" style="display:none;position:relative;">
+          <button id="profileMenuBtn" class="auth-btn" onclick="toggleProfileMenu(event)">👤 <span id="profileMenuName">Profile</span> ▾</button>
+          <div id="profileMenuList" style="display:none;position:absolute;right:0;top:115%;min-width:230px;background:#fff;color:var(--text-color);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:1100;text-align:left;overflow:hidden;">
+            <div style="padding:12px 14px;border-bottom:1px solid var(--border-color);"><div id="profileMenuFullName" style="font-weight:700;font-size:.95rem;">--</div><small id="profileMenuRole" style="color:#666;display:block;"></small><small id="profileMenuId" style="color:#888;display:block;"></small></div>
+            <button class="profile-item" onclick="openProfileChangePin()">🔑 Change Login PIN</button>
+            <button class="profile-item" onclick="profileSignOut()">🚪 Sign Out</button>
+          </div>
+        </div>
         <button id="authToggleBtn" class="auth-btn" onclick="handleAuthButtonClick()">Staff / Manager Login</button>
       </div>
       <h1>Circle of Trust (COT)</h1>
@@ -347,7 +358,8 @@
 
         <!-- Manager Dashboard Sub-Tabs -->
         <div class="admin-tabs">
-          <button id="tabBtnMgrDirectory" class="tab-btn mgr-tab active" onclick="switchManagerTab('mgrDirectoryTab', event)">Members Directory</button>
+          <button id="tabBtnMgrDashboard" class="tab-btn mgr-tab active" onclick="switchManagerTab('mgrDashboardTab', event)">Dashboard</button>
+          <button id="tabBtnMgrDirectory" class="tab-btn mgr-tab" onclick="switchManagerTab('mgrDirectoryTab', event)">Members Directory</button>
           <button id="tabBtnMgrCommissions" class="tab-btn mgr-tab" onclick="switchManagerTab('mgrCommissionsTab', event)">Commissions & Earnings</button>
           <button id="tabBtnMgrWithdrawals" class="tab-btn mgr-tab" onclick="switchManagerTab('mgrWithdrawalsTab', event)">Withdrawal Directory</button>
           <button id="tabBtnMgrProfile" class="tab-btn mgr-tab" onclick="switchManagerTab('mgrProfileTab', event)">My Profile</button>
@@ -361,7 +373,13 @@
         </div>
 
         <!-- Manager Sub-Tab 1: Member Directory -->
-        <div id="mgrDirectoryTab" class="tab-content active">
+        <div id="mgrDashboardTab" class="tab-content active">
+          <div class="statement-header"><h3 id="mgrDashTitle">Dashboard</h3><button class="btn-submit" style="width:auto;margin:0;background:var(--manager-color);" onclick="loadDashboard()">Refresh</button></div>
+          <div id="mgrDashStats" class="stats-grid"></div>
+          <h4 style="margin:14px 0 8px;">Members with Outstanding Loans</h4>
+          <div style="overflow-x:auto"><table><thead><tr><th>Member</th><th>National ID</th><th class="text-right">Savings</th><th class="text-right">Loan Balance</th></tr></thead><tbody id="mgrDashLoanBody"></tbody></table></div>
+        </div>
+        <div id="mgrDirectoryTab" class="tab-content">
           <div class="stats-grid">
             <div class="stat-card manager">
               <h3>Assigned Members</h3>
@@ -504,6 +522,7 @@
     <div id="adminPanel" class="admin-card">
       <h2 id="panelRoleTitle">🛠️ Admin Control Panel</h2>
       <div class="admin-tabs" id="adminTabsContainer">
+        <button id="tabBtnDashboard" class="tab-btn" onclick="switchTab('dashboardTab', event)">Dashboard</button>
         <button id="tabBtnSavings" class="tab-btn active" onclick="switchTab('savingsTab', event)">Saving Transactions</button>
         <button id="tabBtnLoans" class="tab-btn" onclick="switchTab('loanTab', event)">Loans</button>
         <button id="tabBtnWithdrawals" class="tab-btn" onclick="switchTab('withdrawalsTab', event)">Withdrawal Requests</button>
@@ -512,6 +531,7 @@
         <button id="tabBtnDirectorStatements" class="tab-btn" onclick="switchTab('directorStatementsTab', event)">Custom Statements</button>
         <button id="tabBtnCommissions" class="tab-btn" onclick="switchTab('commissionsTab', event)">Commissions</button>
         <button id="tabBtnFees" class="tab-btn" onclick="switchTab('feesCommissionsTab', event)">Fees &amp; Commissions</button>
+        <button id="tabBtnAdminFines" class="tab-btn" onclick="switchTab('adminFinesTab', event)">Fines</button>
         <button id="tabBtnActivity" class="tab-btn" onclick="switchTab('admActivityTab', event)">Notifications <span id="admNotifBadge" style="display:none;background:var(--danger-color);color:#fff;border-radius:10px;padding:1px 7px;font-size:.75rem;margin-left:4px;">0</span></button>
         <button id="tabBtnChat" class="tab-btn" onclick="switchTab('admChatTab', event)">Chat <span id="admChatBadge" style="display:none;background:var(--danger-color);color:#fff;border-radius:10px;padding:1px 7px;font-size:.75rem;margin-left:4px;">0</span></button>
         <button id="tabBtnSettings" class="tab-btn" onclick="switchTab('settingsTab', event)">Settings</button>
@@ -523,7 +543,31 @@
       </div>
 
       <!-- Admin Tab 1: Savings & History -->
-      <div id="savingsTab" class="tab-content active">
+      <div id="dashboardTab" class="tab-content">
+        <div class="statement-header"><h3>Dashboard</h3><button class="btn-submit" style="width:auto;margin:0" onclick="loadDashboard()">Refresh</button></div>
+        <div id="dashStats" class="stats-grid"></div>
+        <h4 style="margin:14px 0 8px;">Branch Summary</h4>
+        <div style="overflow-x:auto"><table><thead><tr><th>Branch</th><th class="text-right">Members</th><th class="text-right">Savings</th><th class="text-right">Loans</th><th class="text-right">Interest Earned</th><th class="text-right">Fines</th><th class="text-right">Awaiting Distribution</th><th class="text-right">Pending Withdrawals</th></tr></thead><tbody id="dashBranchBody"></tbody></table></div>
+        <h4 style="margin:18px 0 8px;">Members with Outstanding Loans (top 10)</h4>
+        <div style="overflow-x:auto"><table><thead><tr><th>Member</th><th>National ID</th><th>Branch</th><th class="text-right">Savings</th><th class="text-right">Loan Balance</th></tr></thead><tbody id="dashLoanBody"></tbody></table></div>
+      </div>
+      <div id="adminFinesTab" class="tab-content">
+        <div class="statement-header"><h3>Fines</h3><button class="btn-submit" style="width:auto;margin:0" onclick="loadAdminFines()">Refresh</button></div>
+        <h4 style="margin-bottom:8px;">Record a New Fine</h4>
+        <form class="admin-grid" onsubmit="saveAdminFine(event)">
+          <div class="form-group"><label>Member ID / National ID</label><input type="text" id="aFineNationalId" required></div>
+          <div class="form-group"><label>Fine Amount (KES)</label><input type="number" id="aFineAmount" min="1" step="any" required></div>
+          <div class="form-group"><label>Date</label><input type="date" id="aFineDate" required></div>
+          <div class="form-group"><label>Reason</label><input type="text" id="aFineReason" placeholder="e.g. Late attendance"></div>
+          <button type="submit" class="btn-submit">Save Fine</button>
+        </form>
+        <p style="font-size:.82rem;color:#666;margin:6px 0 14px;">The fine is recorded under the member's branch. It is kept separate from savings and shared with interest at the next withdrawal period approval.</p>
+        <div id="adminFinesStats" class="stats-grid"></div>
+        <h4 style="margin:14px 0 8px;">Fines Transacted</h4>
+        <input placeholder="Search by member, ID, branch, reason or status..." oninput="filterTableRows('adminFinesBody',this.value)" style="width:100%;padding:9px;margin:4px 0 8px">
+        <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Branch</th><th>Member</th><th>National ID</th><th>Reason</th><th class="text-right">Amount</th><th>Recorded By</th><th>Status</th><th></th></tr></thead><tbody id="adminFinesBody"></tbody></table></div>
+      </div>
+      <div id="savingsTab" class="tab-content">
         <div class="stats-grid" style="margin-top: 10px;">
           <div class="stat-card">
             <h3>Total Members</h3>
@@ -1130,6 +1174,19 @@
     </div>
   </div>
 
+  <!-- MODAL: STAFF LOGIN PIN / PASSKEY CHANGE -->
+  <div id="staffPinModal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header"><h3>Change Login PIN</h3><button class="close-btn" onclick="closeStaffPinModal()">&times;</button></div>
+      <form id="staffPinForm" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="form-group"><label>Current PIN / Passkey</label><input type="password" id="staffCurPin" required></div>
+        <div class="form-group"><label>New PIN / Passkey (at least 4 characters)</label><input type="password" id="staffNewPin" minlength="4" required></div>
+        <div class="form-group"><label>Confirm New PIN / Passkey</label><input type="password" id="staffNewPin2" minlength="4" required></div>
+        <button type="submit" class="btn-submit">Update PIN</button>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: ADMIN / MANAGER ADD MEMBER -->
   <div id="addMemberModal" class="modal">
     <div class="modal-content">
@@ -1605,7 +1662,7 @@
       const password = document.getElementById("staffPasswordInput").value.trim();
       const lowerUser = username.toLowerCase();
 
-      if (lowerUser === "admin" && password === ADMIN_PASSKEY) {
+      if (lowerUser === "admin" && password === await getStaffPasskey("admin")) {
         userRole = 'admin';
         currentManagerUsername = 'admin';
         currentManagerKey = 'admin';
@@ -1614,7 +1671,7 @@
         return;
       }
 
-      if (lowerUser === "director" && password === "123456") {
+      if (lowerUser === "director" && password === await getStaffPasskey("director")) {
         userRole = 'director';
         currentManagerUsername = 'director';
         currentManagerKey = 'director';
@@ -1679,8 +1736,8 @@
         ["tabBtnTransactions","tabBtnDirectorProfile","tabBtnDirectorSavings","tabBtnDirectorLoans"].forEach(id=>document.getElementById(id).style.display=director?"":"none");
         document.querySelectorAll("#adminPanel .tab-btn").forEach(b=>b.classList.remove("active"));
         document.querySelectorAll("#adminPanel .tab-content").forEach(c=>c.classList.remove("active"));
-        document.getElementById("tabBtnSavings").classList.add("active");
-        document.getElementById("savingsTab").classList.add("active");
+        document.getElementById("tabBtnDashboard").classList.add("active");
+        document.getElementById("dashboardTab").classList.add("active");loadDashboard();
         fetchSavingsTabSummary();fetchPendingWithdrawals();fetchAllMembers();loadStatementMemberOptions();if(!director){fetchAllManagers();loadRolesUsers();loadLoanHistory();}else{loadTransactionsDirectory();loadStaffOwnLedger("director");}
       } else if (userRole === 'manager') {
         document.getElementById("adminPanel").style.display = "none";
@@ -1688,6 +1745,7 @@
         document.getElementById("managerWelcomeTitle").innerText = `💼 Manager Portal (${currentManagerUsername})`+(currentBranchRecord?` · ${currentBranchRecord.name}${isBranchHead?' (Branch Head)':''}`:'');
         ['tabBtnMgrBranchLoans','tabBtnMgrBranchWd','tabBtnMgrFines','branchAddSavingBtn','mgrAddMemberBtn'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=isBranchHead?'':'none';});
         fetchManagerMembers();
+        document.querySelectorAll("#managerPortalContent .mgr-tab").forEach(b=>b.classList.remove("active"));document.querySelectorAll("#managerPortalContent .tab-content").forEach(c=>c.classList.remove("active"));document.getElementById("tabBtnMgrDashboard").classList.add("active");document.getElementById("mgrDashboardTab").classList.add("active");loadDashboard();
         fetchManagerCommissions();
         loadStaffOwnLedger("manager");
       }
@@ -3219,6 +3277,8 @@
       e.target.classList.add('active');
       document.getElementById(tabId).classList.add('active');
 
+      if (tabId === 'dashboardTab') loadDashboard();
+      if (tabId === 'adminFinesTab') loadAdminFines();
       if (tabId === 'savingsTab') fetchSavingsTabSummary();
       if (tabId === 'allMembersTab') fetchAllMembers();
       if (tabId === 'managersTab') fetchAllManagers();
@@ -3816,12 +3876,142 @@
       alert(`Saved. ${v}% will be deducted from interest + fines before sharing.`);loadBranchFines();
     };
 
+
+    // ---------- Dashboard & admin fines view ----------
+    const dashInterestOf=m=>(m.transactions||[]).reduce((n,t)=>n+(/loan interest/i.test(String(t.desc||''))?(Number(t.debit!=='-'&&t.debit!=null?t.debit:0)||0):0),0);
+    const dashCard=(t,v,c)=>`<div class="stat-card ${c||''}"><h3>${t}</h3><p>${v}</p></div>`;
+    async function dashLoadAll(){
+      const [mS,fS,wS,bS,lS]=await Promise.all([get(ref(db,'members')),get(ref(db,'fines')),get(ref(db,'withdrawals')),get(ref(db,'branches')),get(ref(db,'poolLedger'))]);
+      return {members:mS.exists()?Object.entries(mS.val()).map(([key,m])=>({...m,key})):[],fines:fS.exists()?Object.entries(fS.val()).map(([id,f])=>({...f,id})):[],wds:wS.exists()?Object.values(wS.val()):[],branches:bS.exists()?bS.val():{},ledgers:lS.exists()?lS.val():{}};
+    }
+    function dashPoolStats(d,poolId,list){
+      const a={members:list.length,savings:0,loans:0,interest:0,finesTotal:0,finesPending:0,awaiting:0,paid:0,pendWd:0,pendWdAmt:0};
+      list.forEach(m=>{a.savings+=Number(m.savingsTotal||0);a.loans+=Number(m.loanBalance||0);a.interest+=dashInterestOf(m);});
+      const l=d.ledgers[poolId]||{};
+      d.fines.filter(f=>(f.poolId||MAIN_BRANCH_ID)===poolId&&f.status!=='Voided').forEach(f=>{a.finesTotal+=Number(f.amount||0);if(!f.distributedPeriodId)a.finesPending+=Number(f.amount||0);});
+      a.awaiting=Math.round((Math.max(0,a.interest-Number(l.interestDistributed||0))+a.finesPending+Number(l.carryForward||0))*100)/100;a.paid=Number(l.paidTotal||0);
+      d.wds.filter(w=>w.status==='Pending'&&(w.branchId||MAIN_BRANCH_ID)===poolId).forEach(w=>{a.pendWd++;a.pendWdAmt+=Number(w.amount||0);});
+      return a;
+    }
+    const dashBranchName=(d,id)=>(d.branches[id]&&d.branches[id].name)||(id===MAIN_BRANCH_ID?'Main Branch':id);
+    window.loadDashboard=async function(){
+      try{
+        const d=await dashLoadAll();
+        if(userRole==='manager'){
+          const poolId=currentBranchId||MAIN_BRANCH_ID;
+          const list=isBranchHead?d.members.filter(m=>poolIdOfMember(m)===poolId):d.members.filter(m=>m.managerUsername===currentManagerUsername);
+          const a=dashPoolStats(d,poolId,list);
+          const t=document.getElementById('mgrDashTitle');if(t)t.innerText=isBranchHead?`Dashboard · ${(currentBranchRecord&&currentBranchRecord.name)||'My Branch'}`:'Dashboard · My Members';
+          let h=dashCard(isBranchHead?'Branch Members':'My Members',a.members)+dashCard('Total Savings',commFmt(a.savings),'accent')+dashCard('Loans Outstanding',commFmt(a.loans),'target');
+          if(isBranchHead)h+=dashCard('Interest Earned',commFmt(a.interest),'manager')+dashCard('Fines Recorded',commFmt(a.finesTotal))+dashCard('Interest + Fines Awaiting Distribution',commFmt(a.awaiting),'accent')+dashCard('Paid Out to Members',commFmt(a.paid),'target')+dashCard('Pending Withdrawals',`${a.pendWd} · ${commFmt(a.pendWdAmt)}`,'manager');
+          document.getElementById('mgrDashStats').innerHTML=h;
+          document.getElementById('mgrDashLoanBody').innerHTML=dashLoanRows(list,false,d);
+        }else{
+          const ids=new Set([MAIN_BRANCH_ID,...Object.keys(d.branches)]);d.members.forEach(m=>ids.add(poolIdOfMember(m)));
+          const rows=[],tot={members:0,savings:0,loans:0,interest:0,finesTotal:0,awaiting:0,paid:0,pendWd:0,pendWdAmt:0};
+          [...ids].forEach(id=>{const a=dashPoolStats(d,id,d.members.filter(m=>poolIdOfMember(m)===id));if(!a.members&&!a.finesTotal&&!a.pendWd)return;Object.keys(tot).forEach(k=>tot[k]+=a[k]);rows.push(`<tr><td><strong>${esc(dashBranchName(d,id))}</strong></td><td class="text-right">${a.members}</td><td class="text-right">${commFmt(a.savings)}</td><td class="text-right">${commFmt(a.loans)}</td><td class="text-right">${commFmt(a.interest)}</td><td class="text-right">${commFmt(a.finesTotal)}</td><td class="text-right">${commFmt(a.awaiting)}</td><td class="text-right">${a.pendWd} · ${commFmt(a.pendWdAmt)}</td></tr>`);});
+          document.getElementById('dashStats').innerHTML=dashCard('Total Members',tot.members)+dashCard('Total Savings',commFmt(tot.savings),'accent')+dashCard('Loans Outstanding',commFmt(tot.loans),'target')+dashCard('Interest Earned',commFmt(tot.interest),'manager')+dashCard('Fines Recorded',commFmt(tot.finesTotal))+dashCard('Interest + Fines Awaiting Distribution',commFmt(tot.awaiting),'accent')+dashCard('Paid Out to Members',commFmt(tot.paid),'target')+dashCard('Pending Withdrawals',`${tot.pendWd} · ${commFmt(tot.pendWdAmt)}`,'manager');
+          document.getElementById('dashBranchBody').innerHTML=rows.length?rows.join(''):'<tr><td colspan="8" class="empty-state">No data yet.</td></tr>';
+          document.getElementById('dashLoanBody').innerHTML=dashLoanRows(d.members,true,d);
+        }
+      }catch(e){console.warn('Dashboard failed',e);}
+    };
+    function dashLoanRows(list,withBranch,d){
+      const top=list.filter(m=>Number(m.loanBalance||0)>0).sort((a,b)=>Number(b.loanBalance||0)-Number(a.loanBalance||0)).slice(0,10);
+      return top.length?top.map(m=>`<tr><td>${esc(m.name||'-')}</td><td>${esc(m.nationalId||m.key)}</td>${withBranch?`<td>${esc(dashBranchName(d,poolIdOfMember(m)))}</td>`:''}<td class="text-right">${commFmt(m.savingsTotal)}</td><td class="text-right">${commFmt(m.loanBalance)}</td></tr>`).join(''):`<tr><td colspan="${withBranch?5:4}" class="empty-state">No outstanding loans.</td></tr>`;
+    }
+    window.loadAdminFines=async function(){
+      const dEl=document.getElementById('aFineDate');if(dEl&&!dEl.value)dEl.value=new Date().toISOString().slice(0,10);
+      const [fS,bS]=await Promise.all([get(ref(db,'fines')),get(ref(db,'branches'))]);
+      const branches=bS.exists()?bS.val():{},fines=Object.entries(fS.exists()?fS.val():{}).map(([id,f])=>({...f,id})).sort((a,b)=>String(b.createdAt||b.date||'').localeCompare(String(a.createdAt||a.date||'')));
+      const act=fines.filter(f=>f.status!=='Voided'),sum=l=>l.reduce((n,f)=>n+Number(f.amount||0),0);
+      document.getElementById('adminFinesStats').innerHTML=dashCard('Fines Recorded',act.length)+dashCard('Total Fines',commFmt(sum(act)))+dashCard('Awaiting Distribution',commFmt(sum(act.filter(f=>!f.distributedPeriodId))),'accent')+dashCard('Shared at Withdrawal',commFmt(sum(act.filter(f=>f.distributedPeriodId))),'target')+dashCard('Voided',fines.length-act.length,'manager');
+      document.getElementById('adminFinesBody').innerHTML=fines.length?fines.map(f=>{const id=f.poolId||MAIN_BRANCH_ID,bn=(branches[id]&&branches[id].name)||(id===MAIN_BRANCH_ID?'Main Branch':id),st=f.status==='Voided'?'Voided':(f.distributedPeriodId?'Shared at withdrawal':'Awaiting distribution'),cls=f.status==='Voided'?'badge-debit':(f.distributedPeriodId?'badge-credit':'badge-pending');return `<tr><td>${esc(String(f.date||'').replace('T',' '))}</td><td>${esc(bn)}</td><td>${esc(f.name||'-')}</td><td>${esc(f.nationalId||'-')}</td><td>${esc(f.reason||'-')}</td><td class="text-right">${commFmt(f.amount)}</td><td>${esc(f.recordedBy||'-')}</td><td><span class="badge ${cls}">${st}</span></td><td>${(!f.distributedPeriodId&&f.status!=='Voided')?`<button class="btn-danger" onclick="voidAdminFine('${f.id}')">Void</button>`:''}</td></tr>`;}).join(''):'<tr><td colspan="9" class="empty-state">No fines recorded.</td></tr>';
+    };
+    window.saveAdminFine=async function(e){
+      e.preventDefault();
+      if(userRole!=='admin'&&userRole!=='director'){alert('Only the Admin or Director can record fines here.');return;}
+      const nationalId=document.getElementById('aFineNationalId').value.trim(),amount=parseFloat(document.getElementById('aFineAmount').value),date=document.getElementById('aFineDate').value||getTodayFormatted(),reason=document.getElementById('aFineReason').value.trim();
+      if(!Number.isFinite(amount)||amount<=0){alert('Enter a valid fine amount.');return;}
+      const match=await findMemberByNationalId(nationalId);
+      if(!match){alert('Member with ID '+nationalId+' not found!');return;}
+      const poolId=poolIdOfMember(match.data),id=Date.now();
+      await set(ref(db,`fines/${id}`),{poolId,memberKey:match.key,name:match.data.name||'',nationalId:match.data.nationalId||nationalId,amount,reason,date,recordedBy:currentManagerUsername||userRole,createdAt:getNowISOString(),status:'Recorded'});
+      alert(`Fine of KES ${amount.toLocaleString()} recorded for ${match.data.name||match.data.nationalId}. It has not been added to their savings.`);
+      logAction(`Fine of KES ${amount.toLocaleString()} recorded for ${match.data.name||match.data.nationalId}${reason?' ('+reason+')':''}`,{branchId:poolId,memberKey:match.key,type:'FINE',memberText:`A fine of KES ${amount.toLocaleString()} was recorded on your account${reason?' ('+reason+')':''}.`});
+      document.getElementById('aFineNationalId').value='';document.getElementById('aFineAmount').value='';document.getElementById('aFineReason').value='';
+      loadAdminFines();
+    };
+    window.voidAdminFine=async function(id){
+      if(userRole!=='admin'&&userRole!=='director'){alert('Only the Admin or Director can void fines here.');return;}
+      const s_=await get(ref(db,`fines/${id}`));if(!s_.exists())return;const f=s_.val();
+      if(f.distributedPeriodId){alert('This fine has already been shared at a withdrawal and cannot be voided.');return;}
+      if(!confirm(`Void the fine of KES ${Number(f.amount||0).toLocaleString()} for ${f.name||'this member'}?`))return;
+      await update(ref(db,`fines/${id}`),{status:'Voided',voidedAt:getNowISOString(),voidedBy:currentManagerUsername||userRole});
+      logAction(`Fine of KES ${Number(f.amount||0).toLocaleString()} for ${f.name||'member'} was voided`,{branchId:f.poolId||MAIN_BRANCH_ID,type:'FINE'});
+      loadAdminFines();
+    };
+
+
+    // ---------- Profile dropdown, sign out & login PIN ----------
+    async function getStaffPasskey(role){
+      const def={admin:ADMIN_PASSKEY,director:"123456"}[role];
+      try{const sn=await get(ref(db,`staffCredentials/${role}/passkey`));if(sn.exists()&&sn.val())return String(sn.val());}catch(e){console.warn('Credential lookup failed',e);}
+      return def;
+    }
+    async function refreshProfileMenu(){
+      const m=currentLoggedInMemberKey?currentLoggedInMemberData:null;
+      let name='',role='',id='';
+      if(userRole==='admin'){name='Administrator';role='Admin';id='admin';}
+      else if(userRole==='director'){name=(m&&m.name)||'Director';role='Director';id=(m&&m.nationalId)||'director';}
+      else if(userRole==='manager'){
+        name=(m&&m.name)||'';id=(m&&m.nationalId)||currentManagerUsername||'';
+        if(!name){try{const sn=await get(ref(db,`managers/${currentManagerKey}`));if(sn.exists())name=sn.val().name||'';}catch(e){}}
+        name=name||currentManagerUsername||'Manager';role=isBranchHead?'Branch Head'+((currentBranchRecord&&currentBranchRecord.name)?' · '+currentBranchRecord.name:''):'Manager';
+      }else if(m){name=m.name||'Member';role='Member';id=m.nationalId||'';}
+      const set_=(i,v)=>{const e=document.getElementById(i);if(e)e.innerText=v;};
+      set_('profileMenuName',(name||'Profile').split(' ')[0]);set_('profileMenuFullName',name||'--');set_('profileMenuRole',role);set_('profileMenuId',id?('ID: '+id):'');
+    }
+    window.toggleProfileMenu=function(e){
+      if(e)e.stopPropagation();
+      const l=document.getElementById('profileMenuList');if(!l)return;
+      const open=l.style.display!=='block';l.style.display=open?'block':'none';if(open)refreshProfileMenu();
+    };
+    function closeProfileMenu(){const l=document.getElementById('profileMenuList');if(l)l.style.display='none';}
+    document.addEventListener('click',e=>{const m=document.getElementById('profileMenu');if(m&&!m.contains(e.target))closeProfileMenu();});
+    window.profileSignOut=function(){closeProfileMenu();window.logoutAll();};
+    window.openProfileChangePin=function(){
+      closeProfileMenu();
+      if(currentLoggedInMemberKey){openChangePinModal();return;}
+      if(!userRole){return;}
+      document.getElementById('staffPinForm').reset();document.getElementById('staffPinModal').style.display='flex';
+    };
+    window.closeStaffPinModal=()=>document.getElementById('staffPinModal').style.display='none';
+    document.getElementById('staffPinForm').addEventListener('submit',async e=>{
+      e.preventDefault();
+      const cur=document.getElementById('staffCurPin').value.trim(),nw=document.getElementById('staffNewPin').value.trim(),nw2=document.getElementById('staffNewPin2').value.trim();
+      if(nw.length<4){alert('The new PIN must be at least 4 characters.');return;}
+      if(nw!==nw2){alert('The new PINs do not match.');return;}
+      if(nw===cur){alert('The new PIN must be different from the current one.');return;}
+      try{
+        let stored,path;
+        if(userRole==='admin'||userRole==='director'){path=`staffCredentials/${userRole}/passkey`;stored=await getStaffPasskey(userRole);}
+        else if(userRole==='manager'){path=`managers/${currentManagerKey}/passkey`;const sn=await get(ref(db,path));stored=sn.exists()?String(sn.val()):'';}
+        else{alert('Session expired. Please log in again.');window.logoutAll();return;}
+        if(cur!==String(stored)){alert('Current PIN is incorrect!');return;}
+        await set(ref(db,path),nw);
+        alert('Login PIN updated. Use the new PIN next time you log in.');closeStaffPinModal();
+      }catch(err){alert('Failed to update PIN: '+err.message);}
+    });
+    {const lb=document.getElementById('memberLogoutBtn');if(lb)new MutationObserver(()=>{const on=lb.style.display!=='none';document.getElementById('profileMenu').style.display=on?'block':'none';if(on)refreshProfileMenu();else closeProfileMenu();}).observe(lb,{attributes:true,attributeFilter:['style']});}
+
     window.switchManagerTab = function(tabId, e) {
       document.querySelectorAll('#managerPortalContent .mgr-tab').forEach(b => b.classList.remove('active'));
       document.querySelectorAll('#managerPortalContent .tab-content').forEach(c => c.classList.remove('active'));
       e.target.classList.add('active');
       document.getElementById(tabId).classList.add('active');
 
+      if (tabId === 'mgrDashboardTab') loadDashboard();
       if (tabId === 'mgrDirectoryTab') fetchManagerMembers();
       if (tabId === 'mgrCommissionsTab') fetchManagerCommissions();
       if (tabId === 'mgrWithdrawalsTab') fetchManagerApprovedWithdrawals();
