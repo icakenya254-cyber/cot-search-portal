@@ -337,9 +337,9 @@
         <div class="cl-welcome"><h2>Welcome Back</h2><p>Access your banking dashboard</p></div>
         <form id="memberLoginForm" class="cl-form">
           <label class="cl-lab" for="loginNationalId" style="top:219px">Member ID / National ID</label>
-          <div class="cl-field" style="top:241px"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><input type="text" id="loginNationalId" placeholder="Enter Member ID" autocomplete="username" required></div>
+          <div class="cl-field" style="top:241px"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><input type="text" id="loginNationalId" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" required></div>
           <label class="cl-lab" for="loginPassword" style="top:293px">Security PIN</label>
-          <div class="cl-field" style="top:315px"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><input type="password" id="loginPassword" maxlength="4" placeholder="&bull;&bull;&bull;&bull;" autocomplete="current-password" required><button type="button" class="cl-toggle" aria-label="Show PIN" onclick="const p=document.getElementById('loginPassword');p.type=p.type==='password'?'text':'password';this.lastChild.textContent=p.type==='password'?'Show':'Hide';"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Show</span></button></div>
+          <div class="cl-field" style="top:315px"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><input type="password" id="loginPassword" maxlength="4" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" required><button type="button" class="cl-toggle" aria-label="Show PIN" onclick="const p=document.getElementById('loginPassword');p.type=p.type==='password'?'text':'password';this.lastChild.textContent=p.type==='password'?'Show':'Hide';"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Show</span></button></div>
           <p class="cl-help">Forgot PIN? Reset via Branch Head</p>
           <button type="submit" class="cl-submit">Sign In &rarr;</button>
         </form>
@@ -1161,11 +1161,11 @@
       <form id="staffLoginForm" style="display:flex; flex-direction:column; gap:12px;">
         <div class="form-group">
           <label>Username</label>
-          <input type="text" id="staffUsernameInput" placeholder="Enter Username..." required>
+          <input type="text" id="staffUsernameInput" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" required>
         </div>
         <div class="form-group">
           <label>Password / PIN</label>
-          <input type="password" id="staffPasswordInput" placeholder="Enter Password or Passkey..." required>
+          <input type="password" id="staffPasswordInput" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" required>
         </div>
         <button type="submit" class="btn-submit">Authenticate</button>
       </form>
@@ -2649,6 +2649,12 @@
       if(activeId){const snap=await get(ref(db,`withdrawalPeriods/${activeId}`));if(snap.exists()){const p=snap.val();if(p.openDate===open&&p.closeDate===close)return {id:activeId,...p};}}
       return await createWithdrawalPeriod(open,close);
     }
+    const LOGIN_IDS = ['loginNationalId', 'loginPassword', 'staffUsernameInput', 'staffPasswordInput'];
+    function clearLoginFields(ids) { (ids || LOGIN_IDS).forEach(id => { const e = document.getElementById(id); if (e && document.activeElement !== e) e.value = ''; }); }
+    [0, 300, 1000].forEach(t => setTimeout(() => clearLoginFields(), t));
+    window.addEventListener('pageshow', () => { clearLoginFields(); setTimeout(() => clearLoginFields(), 300); });
+    { const _auth = window.handleAuthButtonClick; window.handleAuthButtonClick = function () { clearLoginFields(LOGIN_IDS.slice(2)); _auth(); }; }
+    { const _close = window.closeStaffLoginModal; window.closeStaffLoginModal = function () { _close(); clearLoginFields(LOGIN_IDS.slice(2)); }; }
     let pendingOrgLogo = undefined;   // undefined = unchanged, '' = removed, data URL = new logo
     let defaultLoginLogoHTML = null;
     function applyOrgBranding(b) {
