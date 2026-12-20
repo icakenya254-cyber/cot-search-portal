@@ -311,7 +311,7 @@
     <header>
       <div class="auth-bar">
         <button id="bellBtn" class="auth-btn" style="display:none;position:relative;font-size:1rem;padding:4px 10px;" title="Notifications" onclick="openBellNotifications()">🔔<span id="bellBadge" style="display:none;position:absolute;top:-6px;right:-6px;background:var(--danger-color);color:#fff;border-radius:10px;padding:1px 6px;font-size:.7rem;font-weight:bold;">0</span></button>
-        <select id="roleSwitcher" class="auth-btn" style="display:none;cursor:pointer;" title="Switch role" onchange="switchActiveRole(this.value)"></select>
+        <select id="roleSwitcher" class="auth-btn" style="display:none;cursor:pointer;" title="Switch role" onchange="requestRoleSwitch(this.value)"></select>
         <button id="memberLogoutBtn" class="auth-btn" style="display:none;" onclick="logoutAll()">Logout</button>
         <div id="profileMenu" style="display:none;position:relative;">
           <button id="profileMenuBtn" class="auth-btn" onclick="toggleProfileMenu(event)">👤 <span id="profileMenuName">Profile</span> ▾</button>
@@ -387,6 +387,7 @@
           <button id="tabBtnMgrBranchLoans" class="tab-btn mgr-tab" style="display:none" onclick="switchManagerTab('mgrBranchLoansTab', event)">Branch Loans</button>
           <button id="tabBtnMgrBranchWd" class="tab-btn mgr-tab" style="display:none" onclick="switchManagerTab('mgrBranchWdTab', event)">Branch Withdrawals</button>
           <button id="tabBtnMgrFines" class="tab-btn mgr-tab" style="display:none" onclick="switchManagerTab('mgrFinesTab', event)">Fines</button>
+          <button id="tabBtnMgrCancel" class="tab-btn mgr-tab" style="display:none" onclick="switchManagerTab('mgrCancelTab', event)">Cancel Activity</button>
           <button id="tabBtnMgrSettings" class="tab-btn mgr-tab" style="display:none" onclick="switchManagerTab('mgrSettingsTab', event)">Settings</button>
           <button id="tabBtnMgrActivity" class="tab-btn mgr-tab" onclick="switchManagerTab('mgrActivityTab', event)">Notifications <span id="mgrNotifBadge" style="display:none;background:var(--danger-color);color:#fff;border-radius:10px;padding:1px 7px;font-size:.75rem;margin-left:4px;">0</span></button>
           <button id="tabBtnMgrChat" class="tab-btn mgr-tab" onclick="switchManagerTab('mgrChatTab', event)">Chat <span id="mgrChatBadge" style="display:none;background:var(--danger-color);color:#fff;border-radius:10px;padding:1px 7px;font-size:.75rem;margin-left:4px;">0</span></button>
@@ -542,6 +543,17 @@
           <input placeholder="Search fines..." oninput="filterTableRows('branchFinesBody',this.value)" style="width:100%;padding:9px;margin:4px 0 8px">
           <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Member</th><th>National ID</th><th>Reason</th><th class="text-right">Amount</th><th>Status</th><th></th></tr></thead><tbody id="branchFinesBody"></tbody></table></div>
         </div>
+        <div id="mgrCancelTab" class="tab-content">
+          <div class="statement-section">
+            <div class="statement-header"><h3>Cancel Recorded Activity</h3><button class="btn-submit" style="width:auto;margin:0;background:var(--manager-color);" onclick="loadCancelActivity()">Refresh</button></div>
+            <p style="font-size:.85rem;color:#666;margin:4px 0 14px;">Choose a savings or loan entry recorded in your branch, write the reason and submit it. The Director accepts or rejects the request. Once accepted, the entry stops counting toward balances but stays on the transaction record marked as <b>Cancelled</b>.</p>
+            <h4 style="margin-bottom:8px;">My cancellation requests</h4>
+            <div style="overflow-x:auto"><table><thead><tr><th>Requested</th><th>Member</th><th>Activity</th><th class="text-right">Amount</th><th>Reason</th><th>Status</th></tr></thead><tbody id="cancelMyRequestsBody"><tr><td colspan="6" class="empty-state">No requests yet.</td></tr></tbody></table></div>
+            <h4 style="margin:20px 0 8px;">Recorded savings &amp; loan entries</h4>
+            <input placeholder="Filter by member, ID or activity..." oninput="filterTableRows('cancelActivityBody', this.value)" style="margin-bottom:10px;max-width:340px;">
+            <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Member</th><th>Member ID</th><th>Activity</th><th class="text-right">Amount</th><th>Action</th></tr></thead><tbody id="cancelActivityBody"><tr><td colspan="6" class="empty-state">Loading...</td></tr></tbody></table></div>
+          </div>
+        </div>
         <div id="mgrProfileTab" class="tab-content"><div class="statement-section"><h3>My Profile</h3><div id="staffOwnProfile" class="stats-grid"><p>Loading account profile...</p></div></div></div>
         <div id="mgrSavingsTab" class="tab-content"><div class="statement-section"><div class="statement-header"><h3>My Savings & Transactions</h3><input placeholder="Filter transactions..." oninput="filterTableRows('staffOwnSavingsBody',this.value)"></div><table><thead><tr><th>Date</th><th>Transaction</th><th>Debit</th><th>Credit</th><th>Total</th></tr></thead><tbody id="staffOwnSavingsBody"></tbody></table></div></div>
         <div id="mgrLoansTab" class="tab-content"><div class="statement-section"><div class="statement-header"><h3>My Loans & Repayments</h3><input placeholder="Filter loan history..." oninput="filterTableRows('staffOwnLoansBody',this.value)"></div><p id="staffOwnLoanBalance">Outstanding: KES 0.00</p><table><thead><tr><th>Date</th><th>Transaction</th><th>Amount</th><th>Balance</th></tr></thead><tbody id="staffOwnLoansBody"></tbody></table></div></div>
@@ -562,6 +574,7 @@
         <button id="tabBtnCommissions" class="tab-btn" onclick="switchTab('commissionsTab', event)">Commissions</button>
         <button id="tabBtnFees" class="tab-btn" onclick="switchTab('feesCommissionsTab', event)">Fees &amp; Commissions</button>
         <button id="tabBtnAdminFines" class="tab-btn" onclick="switchTab('adminFinesTab', event)">Fines</button>
+        <button id="tabBtnCancelReq" class="tab-btn" style="display:none" onclick="switchTab('cancelRequestsTab', event)">Cancellation Requests <span id="cancelReqBadge" style="display:none;background:var(--danger-color);color:#fff;border-radius:10px;padding:1px 7px;font-size:.72rem;margin-left:4px;">0</span></button>
         <button id="tabBtnActivity" class="tab-btn" onclick="switchTab('admActivityTab', event)">Notifications <span id="admNotifBadge" style="display:none;background:var(--danger-color);color:#fff;border-radius:10px;padding:1px 7px;font-size:.75rem;margin-left:4px;">0</span></button>
         <button id="tabBtnChat" class="tab-btn" onclick="switchTab('admChatTab', event)">Chat <span id="admChatBadge" style="display:none;background:var(--danger-color);color:#fff;border-radius:10px;padding:1px 7px;font-size:.75rem;margin-left:4px;">0</span></button>
         <button id="tabBtnSettings" class="tab-btn" onclick="switchTab('settingsTab', event)">Settings</button>
@@ -727,12 +740,12 @@
         <p style="color:#666;margin:0 0 12px;">Admin account overview of staff roles and member portal accounts. Reset member PINs when required.</p>
         <div class="fc-card" id="roleAssignCard" style="background:var(--card-bg);border:1px solid var(--border-color);border-radius:12px;padding:16px;margin:0 0 18px;">
           <h4 style="margin:0 0 4px;color:var(--primary-color);">Role Assignments (one login, many roles)</h4>
-          <p style="font-size:.82rem;color:#666;margin:2px 0 12px;">Officials must be members. Give a member the Branch Head or Director role here; they keep their normal member login and switch role from the dropdown at the top of the page. A Branch Head can also be assigned when adding a branch in the <b>Branches</b> tab.</p>
+          <p style="font-size:.82rem;color:#666;margin:2px 0 12px;">Officials must be members. Give a member the Director role here; they keep their normal member login and switch role from the dropdown at the top of the page. Branch Heads are created and assigned by the Director in the <b>Branches</b> tab.</p>
 <div id="roleAssignForm" style="display:none;">
           <div class="admin-grid">
             <div class="form-group"><label>Membership No. / National ID</label><input type="text" id="raMemberInput" placeholder="e.g. COT0010"></div>
-            <div class="form-group"><label>Role</label><select id="raRole" onchange="document.getElementById('raBranchGroup').style.display=this.value==='branchhead'?'':'none'"><option value="branchhead">Branch Head</option><option value="director">Director</option></select></div>
-            <div class="form-group" id="raBranchGroup"><label>Branch (for Branch Head)</label><select id="raBranch"><option value="">COT MAIN BRANCH</option></select></div>
+            <div class="form-group"><label>Role</label><select id="raRole"><option value="director">Director</option></select></div>
+            <div class="form-group" id="raBranchGroup" style="display:none"><label>Branch (for Branch Head)</label><select id="raBranch"><option value="">COT MAIN BRANCH</option></select></div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;">
             <button class="btn-submit" style="width:auto;margin:0" onclick="assignMemberRole()">Assign Role</button>
@@ -786,7 +799,7 @@
           </div>
           <div class="branch-panel" id="branchPanel_managers">
             <div class="statement-header"><h4>Branch Head</h4><button id="bvAssignHeadBtn" class="btn-submit" style="width:auto;margin:0" onclick="openBranchAddManager()">+ Assign Branch Head</button></div>
-            <div style="overflow-x:auto"><table><thead><tr><th>Branch Head</th><th>Member ID</th><th>Role</th><th>Branch Members</th><th class="text-right">Commissions Earned</th><th>Actions</th></tr></thead><tbody id="bvManagersBody"></tbody></table></div>
+            <div style="overflow-x:auto"><table><thead><tr><th>Branch Head</th><th>Staff Username</th><th>Role</th><th>Branch Members</th><th class="text-right">Commissions Earned</th><th>Actions</th></tr></thead><tbody id="bvManagersBody"></tbody></table></div>
           </div>
           <div class="branch-panel" id="branchPanel_members" style="display:none">
             <input placeholder="Search members by name, ID or phone..." oninput="filterTableRows('bvMembersBody',this.value)" style="width:100%;padding:9px;margin-bottom:8px">
@@ -917,6 +930,11 @@
           </div>
         </div>
       </div>
+      <div id="cancelRequestsTab" class="tab-content">
+        <div class="statement-header"><h3>Cancellation Requests from Branch Heads</h3><div style="display:flex;gap:8px;flex-wrap:wrap;"><select id="cancelReqFilter" onchange="loadCancellationRequests()"><option value="Pending">Pending</option><option value="ALL">All</option><option value="Accepted">Accepted</option><option value="Rejected">Rejected</option></select><button class="btn-submit" style="width:auto;margin:0" onclick="loadCancellationRequests()">Refresh</button></div></div>
+        <p style="font-size:.85rem;color:#666;margin:6px 0 12px;">Accepting a request cancels the saving or loan entry: balances are corrected and the entry stays on the Transactions record marked <b>Cancelled</b>. Rejecting leaves it untouched.</p>
+        <div style="overflow-x:auto"><table><thead><tr><th>Requested</th><th>Branch / Head</th><th>Member</th><th>Activity</th><th class="text-right">Amount</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead><tbody id="cancelReqBody"><tr><td colspan="8" class="empty-state">No requests.</td></tr></tbody></table></div>
+      </div>
       <div id="directorStatementsTab" class="tab-content"><h3 style="margin-bottom:12px;">Member / All Members Custom Statements</h3><div class="admin-grid" style="margin-bottom:14px;"><div class="form-group"><label>Member</label><select id="statementMemberSelect"><option value="ALL">All Members</option></select></div><div class="form-group"><label>From Date</label><input type="date" id="statementFromDate"></div><div class="form-group"><label>To Date</label><input type="date" id="statementToDate"></div><button class="btn-submit" onclick="generateCustomStatement()">Generate Statement</button></div><div class="statement-header"><h3 id="customStatementTitle">Statement Preview</h3><div class="btn-action-group"><button onclick="printCustomStatement()">Print</button><button class="btn-submit" style="width:auto;margin:0;" onclick="exportCustomStatementPDF()">Export PDF</button></div></div><div id="customStatementArea"><p class="empty-state">Choose a member or All Members and a date range, then generate.</p></div></div>
       <div id="recycleBinTab" class="tab-content">
         <div class="dir-header"><h3>Recycle Bin</h3><div class="dir-actions"><button class="btn-submit btn-muted" onclick="loadRecycleBin()">Refresh</button><button class="btn-submit" style="background:var(--danger-color)" onclick="emptyRecycleBin()">Empty Recycle Bin</button></div></div>
@@ -1006,6 +1024,28 @@
     </div>
   </div>
 
+  <!-- MODAL: ROLE SWITCH PERMISSION -->
+  <div id="roleSwitchModal" class="modal">
+    <div class="modal-content" style="max-width:420px;">
+      <div class="modal-header"><h3 style="color:var(--primary-color);">🔄 Switch Role</h3></div>
+      <div id="roleSwitchText" style="margin:6px 0 16px;line-height:1.5;"></div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn-submit" style="margin:0;" onclick="confirmRoleSwitch()">Accept</button>
+        <button class="btn-submit" style="margin:0;background:#6c757d;" onclick="cancelRoleSwitch()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: REASON FOR CANCELLING / REJECTING -->
+  <div id="cancelReasonModal" class="modal">
+    <div class="modal-content" style="max-width:460px;">
+      <div class="modal-header"><h3 id="cancelReasonTitle">Cancel Activity</h3><button class="close-btn" onclick="closeCancelModal()">&times;</button></div>
+      <div id="cancelReasonSummary" style="background:#fff4e5;padding:10px;border-radius:8px;margin-bottom:12px;font-size:.9rem;"></div>
+      <div class="form-group"><label id="cancelReasonLabel">Reason for cancelling</label><textarea id="cancelReasonText" rows="4" style="padding:10px 14px;border:1px solid var(--border-color);border-radius:8px;font-size:.95rem;font-family:inherit;" placeholder="Write the reason..."></textarea></div>
+      <button id="cancelReasonSubmit" class="btn-submit" onclick="submitCancelReason()">Submit</button>
+    </div>
+  </div>
+
   <!-- MODAL: DIRECTOR APPROVES WITHDRAWAL PERIOD -->
   <div id="approvePeriodModal" class="modal">
     <div class="modal-content">
@@ -1043,7 +1083,7 @@
         <div class="form-group"><label>New Branch Name</label><input type="text" id="nbName" placeholder="e.g. Kasarani Branch" required></div>
         <div class="form-group"><label>New Branch Address</label><input type="text" id="nbAddress" placeholder="e.g. Kasarani, Nairobi" required></div>
         <div class="form-group"><label>Assign Branch Head</label><select id="nbHead"><option value="">-- Assign later --</option></select></div>
-        <div style="font-size:0.8rem; color:#666;">The Branch Head must be a registered member. They log in with their normal member login and switch to the Branch Head role from the dropdown at the top.</div>
+        <div style="font-size:0.8rem; color:#666;">Only the Director can assign a Branch Head. The staff login is the <b>branch name</b> with the default password <b>123456</b>; the member can also switch roles after a normal member login.</div>
         <button type="submit" class="btn-submit">Save Branch</button>
       </form>
     </div>
@@ -1312,7 +1352,7 @@
           <label>Membership No. / National ID of the member</label>
           <input type="text" id="newManagerMemberId" placeholder="e.g. COT0010" required>
         </div>
-        <div style="font-size:0.8rem; color:#666;">The Branch Head must be a registered member. They use their normal member login and switch to the Branch Head role from the dropdown at the top.</div>
+        <div style="font-size:0.8rem; color:#666;">The Branch Head must be a registered member. Their staff login is the <b>branch name</b> with the default password <b>123456</b> (they change it under Profile &#9662; Change Login PIN). They can also use their normal member login and switch to the Branch Head role from the dropdown at the top.</div>
         <button type="submit" class="btn-submit">Assign as Branch Head</button>
       </form>
     </div>
@@ -1338,6 +1378,12 @@
         <div class="form-group">
           <label>Phone Number</label>
           <input type="tel" id="adminEditMemberPhone" required>
+        </div>
+        <div class="form-group">
+          <label>Branch</label>
+          <input type="hidden" id="adminEditMemberBranchCur">
+          <select id="adminEditMemberBranch"></select>
+          <small style="color:#666;">Pick another existing branch to transfer this member.</small>
         </div>
         <button type="submit" class="btn-submit">Update Details</button>
       </form>
@@ -1398,6 +1444,7 @@
     let currentLoggedInMemberKey = null;
     let currentLoggedInMemberData = null;
     let allSystemMembersList = [];
+    let loginSource = 'member';
     let organisationSettings = {name:"Circle of Trust (COT)",stamp:"data:image/png;base64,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",generalStatementPassword:"00000000",withdrawalStartDate:"",withdrawalEndDate:""};
     let customStatementRows = [];
 
@@ -1749,6 +1796,7 @@
         return;
       }
 
+      loginSource = 'member';
       currentLoggedInMemberKey = match.key;
       currentLoggedInMemberData = match.data;
       memberBranchRecord = match.data.branchId ? ((await get(ref(db, `branches/${match.data.branchId}`))).val() || null) : null;
@@ -1771,6 +1819,7 @@
       const username = document.getElementById("staffUsernameInput").value.trim();
       const password = document.getElementById("staffPasswordInput").value.trim();
       const lowerUser = username.toLowerCase();
+      loginSource = 'staff';
 
       if (lowerUser === "admin" && password === await getStaffPasskey("admin")) {
         userRole = 'admin';
@@ -1801,8 +1850,10 @@
           userRole = 'manager';
           currentManagerUsername = mgr.username;
           currentManagerKey = managerKey;
+          await attachLinkedMember(mgr);
           closeStaffLoginModal();
           setupPanelForRole();
+          initRoleSwitcher('branchhead:' + managerKey);
         } else {
           alert("Incorrect Password / PIN!");
         }
@@ -1844,8 +1895,8 @@
       if (userRole === 'admin' || userRole === 'director') {
         document.getElementById("adminPanel").style.display = "block";document.getElementById("managerPortalContent").style.display = "none";
         const director=userRole==='director';{const ab=document.getElementById("adminAddMemberBtn");if(ab)ab.style.display=director?"":"none";}document.getElementById("panelRoleTitle").innerText=director?"Director Portal":"Admin Control Panel";
-        ["tabBtnLoans","tabBtnSettings","tabBtnUsers","tabBtnRecycleBin"].forEach(id=>document.getElementById(id).style.display=director?"none":"");
-        ["tabBtnTransactions","tabBtnDirectorProfile","tabBtnDirectorSavings","tabBtnDirectorLoans"].forEach(id=>document.getElementById(id).style.display=director?"":"none");
+        ["tabBtnLoans","tabBtnSettings","tabBtnUsers","tabBtnRecycleBin","tabBtnFees"].forEach(id=>document.getElementById(id).style.display=director?"none":"");
+        ["tabBtnTransactions","tabBtnCancelReq","tabBtnDirectorProfile","tabBtnDirectorSavings","tabBtnDirectorLoans"].forEach(id=>document.getElementById(id).style.display=director?"":"none");
         document.querySelectorAll("#adminPanel .tab-btn").forEach(b=>b.classList.remove("active"));
         document.querySelectorAll("#adminPanel .tab-content").forEach(c=>c.classList.remove("active"));
         document.getElementById("tabBtnDashboard").classList.add("active");
@@ -1855,7 +1906,7 @@
         document.getElementById("adminPanel").style.display = "none";
         document.getElementById("managerPortalContent").style.display = "block";
         document.getElementById("managerWelcomeTitle").innerText = `💼 Branch Head Portal (${currentManagerUsername})`+(currentBranchRecord?` · ${currentBranchRecord.name}${isBranchHead?' (Branch Head)':''}`:'');
-        ['tabBtnMgrBranchLoans','tabBtnMgrBranchWd','tabBtnMgrFines','tabBtnMgrSettings','branchAddSavingBtn','mgrAddMemberBtn'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=isBranchHead?'':'none';});
+        ['tabBtnMgrBranchLoans','tabBtnMgrBranchWd','tabBtnMgrFines','tabBtnMgrCancel','tabBtnMgrSettings','branchAddSavingBtn','mgrAddMemberBtn'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=isBranchHead?'':'none';});
         fetchManagerMembers();
         document.querySelectorAll("#managerPortalContent .mgr-tab").forEach(b=>b.classList.remove("active"));document.querySelectorAll("#managerPortalContent .tab-content").forEach(c=>c.classList.remove("active"));document.getElementById("tabBtnMgrDashboard").classList.add("active");document.getElementById("mgrDashboardTab").classList.add("active");loadDashboard();
         fetchManagerCommissions();
@@ -1889,7 +1940,7 @@
       tbody.innerHTML = savingsRows.length ? savingsRows.map(t => `<tr><td>${String(t.date || '').replace('T',' ')}</td><td>${t.desc || 'Transaction'} ${t.note ? '(' + t.note + ')' : ''}</td><td class="text-right">${t.debit !== '-' && t.debit != null ? money(t.debit) : '-'}</td><td class="text-right">${t.credit !== '-' && t.credit != null ? money(t.credit) : '-'}</td><td class="text-right"><strong>${money(t.balance)}</strong></td></tr>`).join('') : `<tr><td colspan="5" class="empty-state">No savings transactions recorded.</td></tr>`;
       const loanRows = transactions.filter(t => /loan issued|loan repayment|loan interest/i.test(String(t.desc || '')));
       document.getElementById('memberLoanCount').innerText = loanRows.length;
-      document.getElementById('memberLoanHistoryBody').innerHTML = loanRows.length ? loanRows.slice().reverse().map(t => { const amount = Number(t.credit !== '-' && t.credit != null ? t.credit : t.debit !== '-' && t.debit != null ? t.debit : 0); return `<tr><td>${String(t.date || '').replace('T',' ')}</td><td>${t.desc || 'Loan transaction'}</td><td class="text-right">${money(amount)}</td><td class="text-right">${money(t.balance)}</td></tr>`; }).join('') : `<tr><td colspan="4" class="empty-state">No loan or repayment history.</td></tr>`;
+      document.getElementById('memberLoanHistoryBody').innerHTML = loanRows.length ? loanRows.slice().reverse().map(t => { const amount = t.cancelled ? Number(t.cancelledAmount || 0) : Number(t.credit !== '-' && t.credit != null ? t.credit : t.debit !== '-' && t.debit != null ? t.debit : 0); return `<tr><td>${String(t.date || '').replace('T',' ')}</td><td>${t.desc || 'Loan transaction'}</td><td class="text-right">${money(amount)}</td><td class="text-right">${money(t.balance)}</td></tr>`; }).join('') : `<tr><td colspan="4" class="empty-state">No loan or repayment history.</td></tr>`;
       loadMemberWithdrawalHistory();
     }
 
@@ -2224,10 +2275,9 @@
       const periods={};
       const periodSnap=await get(child(ref(db),"withdrawalPeriods"));
       const savedPeriods=periodSnap.exists()?periodSnap.val():{};
+      const PX=makePeriodCtx(savedPeriods);
       approvedRows.forEach(w=>{
-        const dateText=String(w.withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||w.date||'').slice(0,10);
-        const pid=w.withdrawalPeriodId||('legacy_'+dateText);
-        const label=w.withdrawalPeriodName||formatWithdrawalPeriod(dateText);
+        const pid=PX.pidOf(w),dateText=PX.dateOf(pid,w),label=PX.labelOf(pid,w);
         if(!periods[pid])periods[pid]={label,periodDate:dateText,list:[]};
         periods[pid].list.push(w);
       });
@@ -2255,7 +2305,7 @@
         const dateText=String(w.date||'').slice(0,10),dateParts=dateText.split('-'),date=dateParts.length===3?`${dateParts[2]}/${dateParts[1]}/${dateParts[0]}`:dateText;
         const fees=Number(w.transactionFee||0)+Number(w.registrationFee||0);
         const net=Number(w.amountReceived??(Number(w.amount||0)-fees));
-        const period=w.withdrawalPeriodName||formatWithdrawalPeriod(String(w.withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||w.date||'').slice(0,10));
+        const period=PX.labelOf(PX.pidOf(w),w);
         const action=w.periodApproved?'Locked (period approved)':userRole==='director'&&!w.reversalStatus?`<button class="btn-danger" onclick="requestWithdrawalReversal('${w.id}');setTimeout(fetchManagerApprovedWithdrawals,700)">Request Reversal</button>`:(w.reversalStatus?`Reversal: ${w.reversalStatus}`:'Approved');
         return `<tr><td>${date}</td><td>${period}</td><td>${w.name||'-'}</td><td>${w.nationalId||'-'}</td><td>${fmt(w.amount)}</td><td>${fmt(fees)}</td><td>${fmt(net)}</td><td>${w.reversalStatus==='Requested'?'Reversal Requested':w.status}</td><td>${action}</td></tr>`;
       }).join(''):`<tr><td colspan="9" class="empty-state">No approved withdrawal requests found.</td></tr>`;
@@ -2263,9 +2313,10 @@
     function formatWithdrawalPeriod(iso){const d=new Date(iso+'T00:00:00');if(isNaN(d))return iso;const day=d.getDate(),suffix=(day%10===1&&day!==11)?'st':(day%10===2&&day!==12)?'nd':(day%10===3&&day!==13)?'rd':'th';return `${d.toLocaleString('en-GB',{month:'long'})} ${day}${suffix} ${d.getFullYear()}`;}
     window.viewWithdrawalPeriodStatement=async function(periodId){
       const snap=await get(child(ref(db),'withdrawals')),all=snap.exists()?Object.entries(snap.val()).map(([id,w])=>({id,...w})):[];
-      const rows=all.filter(w=>(w.withdrawalPeriodId||('legacy_'+String(w.withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||w.date||'').slice(0,10)))===periodId&&w.status==='Approved').sort((a,b)=>new Date(b.approvedAt||b.date)-new Date(a.approvedAt||a.date));
+      const PX=await wdPeriodCtx();
+      const rows=all.filter(w=>PX.pidOf(w)===periodId&&w.status==='Approved').sort((a,b)=>new Date(b.approvedAt||b.date)-new Date(a.approvedAt||a.date));
       if(!rows.length){alert('No approved withdrawals exist for this period.');return;}
-      const label=rows[0].withdrawalPeriodName||formatWithdrawalPeriod(String(rows[0].withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||rows[0].date||'').slice(0,10));
+      const label=PX.labelOf(periodId,rows[0]);
       const title=label+' Withdrawal Statement',win=window.open('','_blank');if(!win){alert('Allow pop-ups to view the period statement.');return;}
       const fmt=n=>Number(n||0).toLocaleString('en-KE',{minimumFractionDigits:2,maximumFractionDigits:2});
       const dateFmt=value=>{const v=String(value||'').slice(0,10),p=v.split('-');return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:v;};
@@ -2275,9 +2326,10 @@
     };
     window.exportWithdrawalPeriodPDF=async function(periodId){
       const snap=await get(child(ref(db),'withdrawals')),all=snap.exists()?Object.entries(snap.val()).map(([id,w])=>({id,...w})):[];
-      const rows=all.filter(w=>(w.withdrawalPeriodId||('legacy_'+String(w.withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||w.date||'').slice(0,10)))===periodId&&w.status==='Approved').sort((a,b)=>new Date(b.approvedAt||b.date)-new Date(a.approvedAt||a.date));
+      const PX=await wdPeriodCtx();
+      const rows=all.filter(w=>PX.pidOf(w)===periodId&&w.status==='Approved').sort((a,b)=>new Date(b.approvedAt||b.date)-new Date(a.approvedAt||a.date));
       if(!rows.length){alert('No approved withdrawals to export.');return;}
-      const label=rows[0].withdrawalPeriodName||formatWithdrawalPeriod(String(rows[0].withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||rows[0].date||'').slice(0,10)),filename=label.replace(/[^a-z0-9]+/gi,'-')+'-withdrawal-statement.pdf';
+      const label=PX.labelOf(periodId,rows[0]),filename=label.replace(/[^a-z0-9]+/gi,'-')+'-withdrawal-statement.pdf';
       const dateFmt=value=>{const v=String(value||'').slice(0,10),p=v.split('-');return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:v;};
       createProtectedPdf(label+' Withdrawal Statement',['Date','Member ID','Member Name','Amount Requested','Interest & Fines Share','Transaction Fee','Registration Fee','Amount Receivable'],(await periodCommissionRows(periodId)).map(c=>[dateFmt(c.date),'COMMISSION',c.name+' - Commission Withdrawal',String(c.amount),'0','0','0',String(c.amount)]).concat(rows.map(w=>[dateFmt(w.date),w.nationalId||'',w.name||'',String(w.amount||0),String(w.interest||w.loanInterest||w.profitShare||0),String(w.transactionFee||0),String(w.registrationFee||0),String(w.amountReceived??(Number(w.amount||0)-Number(w.transactionFee||0)-Number(w.registrationFee||0)))])),organisationSettings.generalStatementPassword||'00000000',filename);
     };
@@ -2438,7 +2490,7 @@
 
     document.getElementById("addManagerForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!canEditBranches()) { alert('Only Admin or Director can assign a Branch Head.'); return; }
+      if (userRole !== 'director') { alert('Only the Director can create and assign a Branch Head.'); return; }
       const bid = pendingManagerBranchId || (branchView && branchView.id);
       if (!bid) { alert('Open a branch first.'); return; }
       const q = document.getElementById("newManagerMemberId").value.trim();
@@ -2446,8 +2498,9 @@
       if (!match) { alert('No member found with: ' + q + '\nThe Branch Head must be a registered member first.'); return; }
       const bs = await get(ref(db, `branches/${bid}`));
       if (!bs.exists()) { alert('Branch not found.'); return; }
-      await makeBranchHead(bid, match.key, match.data);
-      alert(`${match.data.name} is now the Branch Head of ${bs.val().name}. They log in with their normal member login and switch to the Branch Head role from the dropdown.`);
+      let info; try { info = await makeBranchHead(bid, match.key, match.data); } catch (err) { alert(err.message || 'Could not assign the Branch Head.'); return; }
+      alert(`${match.data.name} is now the Branch Head of ${bs.val().name}.` + headCredText(info));
+      logAction(`${match.data.name} was assigned as Branch Head of ${bs.val().name}`, { branchId: bid, type: 'BRANCH' });
       pendingManagerBranchId = '';
       closeAddManagerModal();
       document.getElementById("addManagerForm").reset();
@@ -2481,6 +2534,15 @@
       document.getElementById("adminEditNationalId").value = m.nationalId || '';
       document.getElementById("adminEditMemberName").value = m.name || '';
       document.getElementById("adminEditMemberPhone").value = m.phone || '';
+      {
+        const bsn = await get(ref(db, 'branches')), branches = bsn.exists() ? bsn.val() : {};
+        const ids = Object.keys(branches).sort((a, b2) => a === MAIN_BRANCH_ID ? -1 : b2 === MAIN_BRANCH_ID ? 1 : String(branches[a].name || '').localeCompare(String(branches[b2].name || '')));
+        const cur = m.branchId || (branches[MAIN_BRANCH_ID] ? MAIN_BRANCH_ID : '');
+        const bsel = document.getElementById('adminEditMemberBranch');
+        bsel.innerHTML = (cur && branches[cur] ? '' : '<option value="">— Not assigned —</option>') + ids.map(id => `<option value="${escH(id)}">${escH(branches[id].name || id)}</option>`).join('');
+        bsel.value = cur; bsel.disabled = !ids.length;
+        document.getElementById('adminEditMemberBranchCur').value = cur;
+      }
       document.getElementById("adminEditMemberModal").style.display = "flex";
     };
 
@@ -2494,15 +2556,31 @@
       const name = document.getElementById("adminEditMemberName").value.trim().toUpperCase();
       const phone = document.getElementById("adminEditMemberPhone").value.trim();
 
+      const newBranch = document.getElementById('adminEditMemberBranch').value, oldBranch = document.getElementById('adminEditMemberBranchCur').value;
+      const extra = {}; let transferTo = null;
+      if (newBranch && newBranch !== oldBranch) {
+        const [bS, wS, mgS] = await Promise.all([get(ref(db, 'branches')), get(ref(db, 'withdrawals')), get(ref(db, 'managers'))]);
+        const branches = bS.exists() ? bS.val() : {}, nb = branches[newBranch];
+        if (!nb) { alert('The selected branch no longer exists.'); return; }
+        if (Object.values(wS.exists() ? wS.val() : {}).some(w => w.memberKey === key && w.status === 'Pending')) { alert('This member has a pending withdrawal request. Approve or reject it first, then transfer the member.'); return; }
+        const oKey = officialKey({ nationalId });
+        const isHead = Object.entries(mgS.exists() ? mgS.val() : {}).some(([mk2, g]) => (g.linkedMemberKey === key || mk2 === oKey) && Object.values(branches).some(b2 => String(b2.headManagerUsername || '').toLowerCase() === String(g.username || '').toLowerCase()));
+        if (isHead) { alert('This member is a Branch Head. Assign another Branch Head to that branch before transferring them.'); return; }
+        if (!confirm(`Transfer ${name} to ${nb.name || newBranch}?\n\nTheir savings, loans and history move with them.`)) return;
+        Object.assign(extra, { branchId: newBranch, managerUsername: nb.headManagerUsername || '', transferredFromBranch: oldBranch || '', transferredAt: getNowISOString(), transferredBy: userRole });
+        transferTo = nb.name || newBranch;
+      }
       await update(ref(db, `members/${key}`), {
         nationalId: nationalId,
         name: name,
         phone: phone,
         detailsUpdatedAt: getNowISOString(),
         detailsUpdatedBy: userRole,
+        ...extra,
       });
+      if (transferTo) logAction(`${name} was transferred to ${transferTo}`, { branchId: newBranch, memberKey: key, type: 'MEMBER', memberText: `You have been transferred to ${transferTo}.` });
 
-      alert("Member details updated successfully!");
+      alert(transferTo ? `Member details updated. ${name} is now in ${transferTo}.` : "Member details updated successfully!");
       window.closeAdminEditMemberModal();
       fetchAllMembers();
     });
@@ -2642,30 +2720,60 @@
       setVal('withdrawalDaySetting',organisationSettings.withdrawalDay??28);setVal('withdrawalStartSetting',organisationSettings.withdrawalStartDate);setVal('withdrawalEndSetting',organisationSettings.withdrawalEndDate);if(organisationSettings.withdrawalStartDate&&organisationSettings.withdrawalEndDate&&!organisationSettings.activeWithdrawalPeriodId){await createWithdrawalPeriod(organisationSettings.withdrawalStartDate,organisationSettings.withdrawalEndDate);await set(ref(db,'organisationSettings'),organisationSettings);}organisationSettings.stamp=buildEditableStampData();renderStampPreview();checkWithdrawalWindow();
     }
     ['organisationNameSetting','organisationAddressSetting','organisationContactSetting','stampHeaderSetting','stampApprovalSetting','stampPeriodSetting','stampFooterSetting'].forEach(id=>{document.addEventListener('input',e=>{if(e.target?.id===id){const map={organisationNameSetting:'name',organisationAddressSetting:'address',organisationContactSetting:'contact',stampHeaderSetting:'stampHeader',stampApprovalSetting:'stampApproval',stampPeriodSetting:'stampPeriod',stampFooterSetting:'stampFooter'};organisationSettings[map[id]]=e.target.value;renderStampPreview();}});});
-    function periodNameFromDate(iso) {
-      const d = new Date(String(iso || '').slice(0, 10) + 'T00:00:00');
-      if (isNaN(d)) return String(iso || '');
-      return `${d.toLocaleString('en-GB', { month: 'long' })} ${d.getDate()}, ${d.getFullYear()}`;
+    /* A withdrawal period is named exactly after the date set for it, e.g. "November 28th 2026".
+       'open' = the date the window opens, 'close' = the date it closes. */
+    const PERIOD_NAME_DATE = 'open';
+    function periodNameFromDate(iso) { const d = String(iso || '').slice(0, 10); return d ? formatWithdrawalPeriod(d) : ''; }
+    function periodNameOf(p) { p = p || {}; return periodNameFromDate((PERIOD_NAME_DATE === 'close' ? p.closeDate : p.openDate) || p.openDate || p.closeDate || ''); }
+    /* Every withdrawal belongs to ITS OWN period. Withdrawals that carry no period are matched by their own date
+       (never by today's window), so a new period no longer swallows earlier months' withdrawals and charges. */
+    function makePeriodCtx(periods) {
+      periods = periods || {};
+      const list = Object.entries(periods).filter(([id, p]) => p && p.openDate && p.closeDate);
+      const legacyDate = w => {
+        const d = String(w.date || '').slice(0, 10); if (!d) return 'unknown';
+        const day = Math.min(28, Math.max(1, Number(organisationSettings.withdrawalDay) || 28));
+        let [y, m, dd] = d.split('-').map(Number); if (dd > day) { m++; if (m > 12) { m = 1; y++; } }
+        return `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      };
+      const pidOf = w => {
+        if (w.withdrawalPeriodId) return w.withdrawalPeriodId;
+        const br = w.branchId || '', end = String(w.withdrawalPeriodEnd || '').slice(0, 10), d = String(w.date || '').slice(0, 10);
+        let hit = end ? list.find(([id, p]) => (p.branchId || '') === br && p.closeDate === end) : null;
+        if (!hit && d) hit = list.find(([id, p]) => (p.branchId || '') === br && d >= p.openDate && d <= p.closeDate);
+        return hit ? hit[0] : 'legacy_' + (end || legacyDate(w));
+      };
+      const dateOf = (pid, w) => (periods[pid] && periods[pid].closeDate) || (String(pid).startsWith('legacy_') ? String(pid).slice(7) : String((w && w.withdrawalPeriodEnd) || '').slice(0, 10));
+      const labelOf = (pid, w) => {
+        const p = periods[pid];
+        if (p && (p.name || p.openDate)) return p.name || periodNameOf(p);
+        if (String(pid).startsWith('legacy_')) { const d = String(pid).slice(7); return d === 'unknown' ? 'Earlier withdrawals' : formatWithdrawalPeriod(d); }
+        return (w && w.withdrawalPeriodName) || dateOf(pid, w) || pid;
+      };
+      return { pidOf, dateOf, labelOf };
     }
+    async function wdPeriodCtx() { const sn = await get(ref(db, 'withdrawalPeriods')); return makePeriodCtx(sn.exists() ? sn.val() : {}); }
     async function renameAllWithdrawalPeriods() {
       const [pS, bS, wS] = await Promise.all([get(ref(db, 'withdrawalPeriods')), get(ref(db, 'branches')), get(ref(db, 'withdrawals'))]);
       const u = {}, names = {};
-      Object.entries(pS.exists() ? pS.val() : {}).forEach(([id, p]) => { if (!p.openDate) return; const n = periodNameFromDate(p.openDate); names[id] = n; if (p.name !== n) u[`withdrawalPeriods/${id}/name`] = n; });
+      Object.entries(pS.exists() ? pS.val() : {}).forEach(([id, p]) => { if (!p.openDate && !p.closeDate) return; const n = periodNameOf(p); names[id] = n; if (p.name !== n) u[`withdrawalPeriods/${id}/name`] = n; });
       Object.entries(bS.exists() ? bS.val() : {}).forEach(([id, b]) => {
         if (b.activeWithdrawalPeriodId && names[b.activeWithdrawalPeriodId]) u[`branches/${id}/activeWithdrawalPeriodName`] = names[b.activeWithdrawalPeriodId];
         if (b.pendingWindow && b.pendingWindow.periodId && names[b.pendingWindow.periodId]) u[`branches/${id}/pendingWindow/name`] = names[b.pendingWindow.periodId];
       });
       Object.entries(wS.exists() ? wS.val() : {}).forEach(([id, w]) => { const n = names[w.withdrawalPeriodId]; if (n && w.withdrawalPeriodName !== n) u[`withdrawals/${id}/withdrawalPeriodName`] = n; });
       if (organisationSettings.activeWithdrawalPeriodId && names[organisationSettings.activeWithdrawalPeriodId]) { u['organisationSettings/activeWithdrawalPeriodName'] = names[organisationSettings.activeWithdrawalPeriodId]; organisationSettings.activeWithdrawalPeriodName = names[organisationSettings.activeWithdrawalPeriodId]; }
-      u['organisationSettings/periodNamesByDate'] = true;
-      await update(ref(db), u); organisationSettings.periodNamesByDate = true;
+      u['organisationSettings/periodNamesByDateV2'] = true;
+      await update(ref(db), u); organisationSettings.periodNamesByDateV2 = true;
     }
     async function createWithdrawalPeriod(open,close){
       if(!open||!close)return null;
       const periodsSnap=await get(ref(db,'withdrawalPeriods')),periods=periodsSnap.exists()?periodsSnap.val():{};
-      const monthKey=close.slice(0,7),sequence=Object.values(periods).filter(p=>String(p.closeDate||'').slice(0,7)===monthKey).length+1;
-      const d=new Date(close+'T00:00:00'),day=d.getDate(),suffix=(day%10===1&&day!==11)?'st':(day%10===2&&day!==12)?'nd':(day%10===3&&day!==13)?'rd':'th';
-      const name=periodNameFromDate(open),id=`period_${Date.now()}`;
+      const monthKey=close.slice(0,7),name=periodNameOf({openDate:open,closeDate:close});
+      /* one period per window: saving the same window again updates it instead of creating a duplicate */
+      const same=Object.entries(periods).find(([id,p])=>!p.branchId&&p.closeDate===close&&!p.periodApproved);
+      if(same){const [sid,sp]=same;await update(ref(db,`withdrawalPeriods/${sid}`),{name,openDate:open,monthKey});organisationSettings.activeWithdrawalPeriodId=sid;organisationSettings.activeWithdrawalPeriodName=name;return {id:sid,...sp,name,openDate:open,monthKey};}
+      const sequence=Object.values(periods).filter(p=>String(p.closeDate||'').slice(0,7)===monthKey).length+1,id=`period_${Date.now()}`;
       const record={name,monthKey,sequence,openDate:open,closeDate:close,createdAt:getNowISOString(),status:'Scheduled'};
       await set(ref(db,`withdrawalPeriods/${id}`),record);
       organisationSettings.activeWithdrawalPeriodId=id;organisationSettings.activeWithdrawalPeriodName=name;
@@ -2746,7 +2854,7 @@
       applyOrgBranding();
       alert('Organization details saved. The login page now shows the updated name and logo.');
     };
-    { const _loadOrg = loadOrganisationSettings; loadOrganisationSettings = async function () { await _loadOrg(); if (userRole === 'admin' && !organisationSettings.periodNamesByDate) { try { await renameAllWithdrawalPeriods(); } catch (e) { console.warn('Period rename failed', e); } } fillOrgProfileForm(); try { localStorage.setItem('orgBrand', JSON.stringify({ name: organisationSettings.name || '', tagline: organisationSettings.tagline || '', logo: organisationSettings.logo || '' })); } catch (e) {} applyOrgBranding(); }; }
+    { const _loadOrg = loadOrganisationSettings; loadOrganisationSettings = async function () { await _loadOrg(); if ((userRole === 'admin' || userRole === 'director') && !organisationSettings.periodNamesByDateV2) { try { await renameAllWithdrawalPeriods(); } catch (e) { console.warn('Period rename failed', e); } } fillOrgProfileForm(); try { localStorage.setItem('orgBrand', JSON.stringify({ name: organisationSettings.name || '', tagline: organisationSettings.tagline || '', logo: organisationSettings.logo || '' })); } catch (e) {} applyOrgBranding(); }; }
     try { const _b = JSON.parse(localStorage.getItem('orgBrand') || 'null'); if (_b) applyOrgBranding(_b); } catch (e) {}
     window.saveOrganisationSettings = async function() {
       const val=id=>document.getElementById(id)?.value?.trim()||'';
@@ -2786,7 +2894,7 @@
     window.loadRolesUsers = async function() {
       const [mgrSnap, memSnap] = await Promise.all([get(child(ref(db), "managers")), get(child(ref(db), "members"))]);
       const managers=mgrSnap.exists()?mgrSnap.val():{}, members=memSnap.exists()?memSnap.val():{};
-      const staff=[{name:"System Administrator",username:"admin",role:"Admin",status:"Active",history:"System account"},{name:"System Director",username:"director",role:"Director",status:"Active",history:"System account"},...Object.values(managers).map(m=>({name:m.name||"",username:m.username||"",role:"Manager",status:"Active",history:`Created ${m.dateAdded||"-"}`}))];
+      const staff=[{name:"System Administrator",username:"admin",role:"Admin",status:"Active",history:"System account"},{name:"System Director",username:"director",role:"Director",status:"Active",history:"System account"},...Object.values(managers).map(m=>({name:m.name||"",username:m.username||"",role:"Branch Head",status:"Active",history:`Created ${m.dateAdded||"-"}`}))];
       document.getElementById("staffUsersTableBody").innerHTML=staff.map(u=>`<tr><td>${u.name}</td><td>${u.username}</td><td>${u.role}</td><td>${u.status}</td><td>${u.history}</td></tr>`).join("");
       const entries=Object.entries(members);
       document.getElementById("memberUsersTableBody").innerHTML=entries.length?entries.map(([key,m])=>`<tr><td>${m.name||""}</td><td>${m.nationalId||key}</td><td>${m.phone||"-"}</td><td>Member</td><td>${m.status||"Active"}</td><td><button onclick="adminResetMemberPin('${key}', '${String(m.name||'Member').replace(/'/g,"\'")}')">Reset PIN</button></td></tr>`).join(""):`<tr><td colspan="6" class="empty-state">No member users found.</td></tr>`;
@@ -2947,11 +3055,11 @@
     window.loadTransactionsDirectory=async function(){
       const [memberSnap,orgSnap,withdrawSnap]=await Promise.all([get(child(ref(db),'members')),get(child(ref(db),'organisationTransactions')),get(child(ref(db),'withdrawals'))]);
       const members=memberSnap.exists()?memberSnap.val():{},rows=[];let running=0;
-      Object.entries(members).forEach(([key,m])=>(Array.isArray(m.transactions)?m.transactions:Object.values(m.transactions||{})).forEach((t,ti)=>{const debit=Number(t.debit==='-'?0:t.debit||0),credit=Number(t.credit==='-'?0:t.credit||0);rows.push({date:t.date||'',member:m.name||'',id:m.nationalId||key,type:t.desc||'Transaction',amount:debit||credit,debit,credit,total:Number(t.balance||0),src:{kind:'member',key,index:ti,t}});}));
-      if(orgSnap.exists())Object.entries(orgSnap.val()).forEach(([oid,t])=>rows.push({src:{kind:'org',id:oid,t},date:t.date||'',member:t.memberName||'',id:t.nationalId||'',type:t.transactionType||'Organisation Transaction',amount:Number(t.amount||0),debit:Number(t.debit||0),credit:Number(t.credit||0),total:Number(t.total||t.amount||0)}));
+      Object.entries(members).forEach(([key,m])=>(Array.isArray(m.transactions)?m.transactions:Object.values(m.transactions||{})).forEach((t,ti)=>{const debit=Number(t.debit==='-'?0:t.debit||0),credit=Number(t.credit==='-'?0:t.credit||0);rows.push({date:t.date||'',member:m.name||'',id:m.nationalId||key,type:t.desc||'Transaction',amount:t.cancelled?Number(t.cancelledAmount||0):(debit||credit),cancelled:!!t.cancelled,reason:t.cancelReason||'',debit,credit,total:Number(t.balance||0),src:{kind:'member',key,index:ti,t}});}));
+      if(orgSnap.exists())Object.entries(orgSnap.val()).forEach(([oid,t])=>rows.push({src:{kind:'org',id:oid,t},date:t.date||'',member:t.memberName||'',id:t.nationalId||'',type:t.transactionType||'Organisation Transaction',cancelled:!!t.cancelled,reason:t.cancelReason||'',amount:Number(t.amount||0),debit:Number(t.debit||0),credit:Number(t.credit||0),total:Number(t.total||t.amount||0)}));
       if(withdrawSnap.exists())Object.values(withdrawSnap.val()).filter(w=>w.status==='Approved').forEach(w=>{if(Number(w.transactionFee||0)>0)rows.push({date:w.approvedAt||w.date||'',member:w.name||'',id:w.nationalId||'',type:'Withdrawal Transaction Fee',amount:Number(w.transactionFee),debit:0,credit:Number(w.transactionFee),total:0});if(Number(w.registrationFee||0)>0)rows.push({date:w.approvedAt||w.date||'',member:w.name||'',id:w.nationalId||'',type:'Withdrawal Registration Fee',amount:Number(w.registrationFee),debit:0,credit:Number(w.registrationFee),total:0});if(Number(w.interest||w.loanInterest||0)>0)rows.push({date:w.approvedAt||w.date||'',member:w.name||'',id:w.nationalId||'',type:'Withdrawal Interest',amount:Number(w.interest||w.loanInterest),debit:0,credit:Number(w.interest||w.loanInterest),total:0});});
       rows.sort((a,b)=>new Date(a.date)-new Date(b.date));rows.forEach(r=>{running+=Number(r.credit||0)-Number(r.debit||0);r.total=running;});rows.sort((a,b)=>new Date(b.date)-new Date(a.date));window.organisationTransactionRows=rows;
-      const body=document.getElementById('transactionsDirectoryBody');if(body)body.innerHTML=rows.length?rows.map(r=>`<tr><td>${r.date}</td><td>${r.member} (${r.id})</td><td>${r.type}</td><td>KES ${r.amount.toLocaleString()}</td><td>KES ${r.debit.toLocaleString()}</td><td>KES ${r.credit.toLocaleString()}</td><td>KES ${r.total.toLocaleString()}</td><td>${r.src&&userRole==='admin'?`<button class="btn-danger" onclick="deleteTransactionRow(${rows.indexOf(r)})">Delete</button>`:''}</td></tr>`).join(''):'<tr><td colspan="7" class="empty-state">No transactions found.</td></tr>';
+      const body=document.getElementById('transactionsDirectoryBody');if(body)body.innerHTML=rows.length?rows.map(r=>`<tr><td>${r.date}</td><td>${r.member} (${r.id})</td><td${r.cancelled?' style="color:#999"':''}>${r.type}${r.cancelled&&r.reason?`<br><small>Reason: ${esc(r.reason)}</small>`:''}</td><td${r.cancelled?' style="color:#999;text-decoration:line-through"':''}>KES ${r.amount.toLocaleString()}</td><td>KES ${r.debit.toLocaleString()}</td><td>KES ${r.credit.toLocaleString()}</td><td>KES ${r.total.toLocaleString()}</td><td>${r.src&&userRole==='admin'?`<button class="btn-danger" onclick="deleteTransactionRow(${rows.indexOf(r)})">Delete</button>`:''}</td></tr>`).join(''):'<tr><td colspan="7" class="empty-state">No transactions found.</td></tr>';
     };
     window.exportTransactionsDirectoryPDF=function(){
       const rows=window.organisationTransactionRows||[];
@@ -3018,10 +3126,10 @@
       const sel=document.getElementById('withdrawalPeriodSummarySelect');if(!sel)return;
       const [wSnap,pSnap]=await Promise.all([get(child(ref(db),'withdrawals')),get(child(ref(db),'withdrawalPeriods'))]);
       const all=wSnap.exists()?Object.values(wSnap.val()):[],periods=pSnap.exists()?pSnap.val():{};
-      const pidOf=w=>w.withdrawalPeriodId||('legacy_'+String(w.withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||w.date||'').slice(0,10));
+      const pidOf=makePeriodCtx(periods).pidOf;
       const names={},closeOf={};
       Object.entries(periods).forEach(([id,p])=>{names[id]=p.name||id;closeOf[id]=p.closeDate||'';});
-      all.forEach(w=>{const id=pidOf(w);if(!names[id]){const d=id.replace('legacy_','');names[id]=w.withdrawalPeriodName||formatWithdrawalPeriod(d);closeOf[id]=d;}});
+      all.forEach(w=>{const id=pidOf(w);if(!names[id]){const d=id.replace('legacy_','');names[id]=id.startsWith('legacy_')?(d==='unknown'?'Earlier withdrawals':formatWithdrawalPeriod(d)):(w.withdrawalPeriodName||id);closeOf[id]=d;}});
       const ids=Object.keys(names).sort((a,b)=>String(closeOf[b]).localeCompare(String(closeOf[a])));
       const prev=sel.value;
       sel.innerHTML=ids.length?ids.map(id=>`<option value="${id}">${names[id]}</option>`).join(''):'<option value="">No periods yet</option>';
@@ -3104,14 +3212,14 @@
       if(!(userRole==='director'||(userRole==='manager'&&isBranchHead))){alert('Only the Director or a Branch Head can approve a withdrawal period.');return;}
       const [wSnap,pSnap]=await Promise.all([get(ref(db,'withdrawals')),get(ref(db,`withdrawalPeriods/${periodId}`))]);
       const rec=pSnap.exists()?pSnap.val():{};
-      const pidOf=w=>w.withdrawalPeriodId||('legacy_'+String(w.withdrawalPeriodEnd||organisationSettings.withdrawalEndDate||w.date||'').slice(0,10));
+      const PX=await wdPeriodCtx();const pidOf=PX.pidOf;
       const inPeriod=(wSnap.exists()?Object.entries(wSnap.val()).map(([id,w])=>({id,...w})):[]).filter(w=>pidOf(w)===periodId);
       const accepted=inPeriod.filter(w=>w.status==='Approved'&&!w.periodApproved),pending=inPeriod.filter(w=>w.status==='Pending').length;
       const close=rec.closeDate||periodId.replace('legacy_',''),t=new Date(),today=`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
       if(close&&today<=close){alert(`This withdrawal period closes on ${close}. You can approve it after that date.`);return;}
       if(!accepted.length){alert('There are no accepted withdrawals waiting for period approval.');return;}
       if((userRole==='manager'&&(rec.branchId||'')!==currentBranchId)||(userRole==='director'&&rec.branchId)){alert('This period must be approved by its own Branch Head.');return;}
-      const label=rec.name||accepted[0].withdrawalPeriodName||formatWithdrawalPeriod(close);
+      const label=rec.name||PX.labelOf(periodId,accepted[0]);
       const req=accepted.reduce((n,w)=>n+Number(w.amount||0),0),fees=accepted.reduce((n,w)=>n+Number(w.transactionFee||0)+Number(w.registrationFee||0),0);
       const poolId=rec.branchId||MAIN_BRANCH_ID,pool=await computeBranchPool(poolId),memberKeys=[...new Set(accepted.map(w=>w.memberKey))];pendingPeriodApproval={periodId,label,accepted,poolId};
       document.getElementById('apprPeriodTitle').innerText=`Approve ${label}`;
@@ -3176,7 +3284,7 @@
       if(!open||!close||close<open){alert('Select a valid opening and closing date.');return;}
       const pS=await get(ref(db,'withdrawalPeriods')),periods=pS.exists()?pS.val():{},monthKey=close.slice(0,7);
       const sequence=Object.values(periods).filter(p=>(p.branchId||'')===currentBranchId&&String(p.closeDate||'').slice(0,7)===monthKey).length+1;
-      const name=periodNameFromDate(open),id=`period_${Date.now()}`;
+      const name=periodNameOf({openDate:open,closeDate:close}),id=`period_${Date.now()}`;
       await set(ref(db,`withdrawalPeriods/${id}`),{name,monthKey,sequence,openDate:open,closeDate:close,createdAt:getNowISOString(),status:'Awaiting Director Approval',windowApproved:false,branchId:currentBranchId});
       const pend={periodId:id,name,start:open,end:close,requestedAt:getNowISOString(),requestedBy:currentManagerUsername};
       await update(ref(db,`branches/${currentBranchId}`),{pendingWindow:pend});currentBranchRecord={...currentBranchRecord,pendingWindow:pend};
@@ -3244,16 +3352,32 @@
       loadBranchHub();
     };
     async function makeBranchHead(branchId,memberKey,m){
-      const k=officialKey(m),username=String(m.nationalId||'').trim().toLowerCase();
       await ensureMembershipNo(memberKey);
-      const [ms,bs]=await Promise.all([get(ref(db,`managers/${k}`)),get(ref(db,'branches'))]);
-      const old=ms.exists()?ms.val():{},updates={};
-      Object.entries(bs.exists()?bs.val():{}).forEach(([id,b])=>{if(id!==branchId&&String(b.headManagerUsername||'').toLowerCase()===username)updates[`branches/${id}/headManagerUsername`]='';});
-      updates[`managers/${k}`]=Object.assign({},old,{name:m.name,username,passkey:old.passkey||('LINKED-'+Math.random().toString(36).slice(2,10)),commissionWallet:Number(old.commissionWallet||0),branchId,role:'branchhead',dateAdded:old.dateAdded||getTodayFormatted(),linkedMemberKey:memberKey});
+      const [bs,ms]=await Promise.all([get(ref(db,'branches')),get(ref(db,'managers'))]);
+      const branches=bs.exists()?bs.val():{},mgrs=ms.exists()?ms.val():{},br=branches[branchId]||{};
+      /* staff username = the branch name; default password = 123456 */
+      const username=String(br.name||'').trim()||String(m.nationalId||'').trim().toLowerCase();
+      const key=username.toLowerCase().replace(/[^a-z0-9]/g,'_');
+      if(!key)throw new Error('The branch needs a name before a Branch Head can be assigned.');
+      const old=mgrs[key]||null,same=!!old&&old.linkedMemberKey===memberKey,updates={};
+      if(old&&!same)await moveToRecycleBin({type:'Staff record',title:`${old.name||key} (${old.username||key})`,restore:{kind:'path',path:`managers/${key}`,data:old}});
+      /* a member holds one Branch Head role: release any other branch they were heading */
+      const myOld=Object.entries(mgrs).filter(([k2,g])=>k2!==key&&(g.linkedMemberKey===memberKey||k2===officialKey(m))).map(([k2,g])=>String(g.username||'').toLowerCase());
+      Object.entries(branches).forEach(([id,b2])=>{if(id!==branchId&&myOld.includes(String(b2.headManagerUsername||'').toLowerCase()))updates[`branches/${id}/headManagerUsername`]='';});
+      const keepPass=same&&old.passkey&&!String(old.passkey).startsWith('LINKED-');
+      updates[`managers/${key}`]=Object.assign({},same?old:{},{name:m.name,username,passkey:keepPass?old.passkey:DEFAULT_HEAD_PASSKEY,commissionWallet:same?Number(old.commissionWallet||0):0,branchId,role:'branchhead',dateAdded:same?(old.dateAdded||getTodayFormatted()):getTodayFormatted(),linkedMemberKey:memberKey});
       updates[`branches/${branchId}/headManagerUsername`]=username;
       updates[`members/${memberKey}/branchId`]=branchId;updates[`members/${memberKey}/managerUsername`]=username;
       await update(ref(db),updates);
+      return {username,key,passkeyIsDefault:!keepPass};
     }
+    window.resetBranchHeadPassword=async function(key){
+      if(userRole!=='director'){alert('Only the Director can reset a Branch Head password.');return;}
+      const sn=await get(ref(db,`managers/${key}`));if(!sn.exists())return;
+      if(!confirm(`Reset the staff password for ${sn.val().name||key} (username: ${sn.val().username}) to ${DEFAULT_HEAD_PASSKEY}?`))return;
+      await update(ref(db,`managers/${key}`),{passkey:DEFAULT_HEAD_PASSKEY});
+      alert(`Password reset to ${DEFAULT_HEAD_PASSKEY}. The Branch Head can change it under Profile ▾ Change Login PIN.`);
+    };
     window.loadBranchPaymentSettings=async function(){
       if(!currentBranchId)return;
       const s=await get(ref(db,`branches/${currentBranchId}/paymentDetails`)),d=s.exists()?s.val():{};
@@ -3277,7 +3401,7 @@
       document.getElementById('ubName').value=b.name||'';document.getElementById('ubName').readOnly=false;
       document.getElementById('ubAddress').value=b.address||'';
       {const hg=document.getElementById('ubHeadGroup'),hi=document.getElementById('ubHead'),hc=document.getElementById('ubHeadCurrent');
-       hi.value='';hg.style.display='';
+       hi.value='';hg.style.display=userRole==='director'?'':'none';
        let cur='Not assigned';
        if(b.headManagerUsername){const hm=await get(ref(db,`managers/${String(b.headManagerUsername).toLowerCase().replace(/[^a-z0-9]/g,'_')}`));cur=hm.exists()?`${hm.val().name||b.headManagerUsername} (${b.headManagerUsername})`:b.headManagerUsername;}
        hc.innerText='Current Branch Head: '+cur+'. Leave blank to keep.';}
@@ -3295,13 +3419,14 @@
       await update(ref(db,`branches/${id}`),{name,address,paymentDetails:{paybill,accountNo:document.getElementById('ubAccountNo').value.trim(),accountName:document.getElementById('ubAccountName').value.trim()}});
       let headMsg='';
       const headQ=document.getElementById('ubHead').value.trim();
-      if(headQ){
+      if(headQ&&userRole!=='director'){headMsg=' Only the Director can assign a Branch Head, so the head was not changed.';}
+      else if(headQ){
         const bsnap=await get(ref(db,`branches/${id}`));
         if(!bsnap.exists()){alert('Branch not found.');}
         else{
           const hm=await findMemberByNationalId(headQ);
           if(!hm){alert('No member found with: '+headQ+'. The branch details were saved, but the Branch Head was not changed.');}
-          else{await makeBranchHead(id,hm.key,hm.data);headMsg=` ${hm.data.name} is now the Branch Head.`;logAction(`${hm.data.name} is now the Branch Head of ${name}`,{branchId:id,type:'BRANCH'});}
+          else{let info;try{info=await makeBranchHead(id,hm.key,hm.data);}catch(err){alert(err.message||'Could not assign the Branch Head.');info=null;}if(info)headMsg=` ${hm.data.name} is now the Branch Head.`+headCredText(info);logAction(`${hm.data.name} is now the Branch Head of ${name}`,{branchId:id,type:'BRANCH'});}
         }
       }
       closeUpdateBranchModal();alert('Branch details updated.'+headMsg);
@@ -3314,6 +3439,7 @@
       const sel=document.getElementById('nbHead');sel.innerHTML='<option value="">-- Assign later --</option>';
       const s=await get(ref(db,'members'));
       Object.entries(s.exists()?s.val():{}).sort((a,b)=>String(a[1].name||'').localeCompare(String(b[1].name||''))).forEach(([k,m])=>{const o=document.createElement('option');o.value=k;o.textContent=`${m.name||k} (${m.membershipNo||m.nationalId||k})`;sel.appendChild(o);});
+      {const g=sel.closest('.form-group');if(g)g.style.display=userRole==='director'?'':'none';}
       document.getElementById('addBranchModal').style.display='flex';
     };
     window.closeAddBranchModal=()=>document.getElementById('addBranchModal').style.display='none';
@@ -3325,9 +3451,9 @@
       const id=`branch_${Date.now()}`;
       await set(ref(db,`branches/${id}`),{name,address,code:'',headManagerUsername:'',createdAt:getNowISOString(),createdBy:userRole});
       let headName='';
-      if(headKey){const ms=await get(ref(db,`members/${headKey}`));if(ms.exists()){await makeBranchHead(id,headKey,ms.val());headName=ms.val().name||'';}}
+      let headInfo=null;if(headKey&&userRole==='director'){const ms=await get(ref(db,`members/${headKey}`));if(ms.exists()){try{headInfo=await makeBranchHead(id,headKey,ms.val());headName=ms.val().name||'';}catch(err){alert(err.message||'Could not assign the Branch Head.');}}}
       closeAddBranchModal();
-      alert(`Branch "${name}" saved.`+(headName?` ${headName} is now its Branch Head and can switch to the Branch Head role after logging in.`:' You can assign its Branch Head later by opening the branch.'));
+      alert(`Branch "${name}" saved.`+(headName?` ${headName} is now its Branch Head.`+headCredText(headInfo):' The Director can assign its Branch Head later by opening the branch.'));
       logAction(`Branch "${name}" created`,{branchId:'__admin',type:'BRANCH'});loadBranchHub();
     });
     window.loadBranchHub=async function(){
@@ -3370,10 +3496,10 @@
     function headEarned(m){const logs=Array.isArray(m.commissionsHistory)?m.commissionsHistory:Object.values(m.commissionsHistory||{});return logs.reduce((n,l)=>{const a=Number(l.amount||0);return n+((a>0||String(l.type||'').startsWith('COMMISSION_REVERSAL'))?a:0);},0);}
     function renderBranchManagers(){
       const isMain=!!branchView.branch.isMain,btn=document.getElementById('bvAssignHeadBtn');
-      if(btn){btn.style.display='';btn.innerText=branchView.managers.length?'Change Branch Head':'+ Assign Branch Head';}
+      if(btn){btn.style.display=userRole==='director'?'':'none';btn.innerText=branchView.managers.length?'Change Branch Head':'+ Assign Branch Head';}
       document.getElementById('bvManagersBody').innerHTML=branchView.managers.length?branchView.managers.map(m=>{
         const cnt=branchView.members.length;
-        return `<tr><td><strong>${esc(m.name||'')}</strong></td><td>${esc(m.username||'')}</td><td><span class="badge badge-credit">Branch Head</span></td><td>${cnt}</td><td class="text-right" style="color:var(--mpesa-color);font-weight:bold;">${commFmt(headEarned(m))}</td><td><div class="btn-action-group"><button class="btn-danger" onclick="setBranchHead('')">Remove Head</button></div></td></tr>`;
+        return `<tr><td><strong>${esc(m.name||'')}</strong></td><td>${esc(m.username||'')}</td><td><span class="badge badge-credit">Branch Head</span></td><td>${cnt}</td><td class="text-right" style="color:var(--mpesa-color);font-weight:bold;">${commFmt(headEarned(m))}</td><td><div class="btn-action-group"><button class="btn-danger" onclick="setBranchHead('')">Remove Head</button>${userRole==='director'?`<button class="btn-submit" style="width:auto;margin:0;padding:6px 12px" onclick="resetBranchHeadPassword('${m.key}')">Reset Password</button>`:''}</div></td></tr>`;
       }).join(''):`<tr><td colspan="6" class="empty-state">No Branch Head assigned yet. Click + Assign Branch Head.</td></tr>`;
     }
     function renderBranchMembers(){
@@ -3622,6 +3748,7 @@
         const n=Object.entries(rooms).filter(([id,r])=>chatRoomVisible(id,r)&&r.lastAt&&r.lastBy!==me&&String(r.lastAt)>(seen[id]||'')).length;
         const b=document.getElementById(chatPrefix()+'ChatBadge');if(b){b.innerText=n;b.style.display=n?'inline-block':'none';}
         await updateBell();
+        if(userRole==='director')await updateCancelBadge();
       }catch(e){}
     }
     setInterval(refreshBadges,30000);
@@ -3661,7 +3788,8 @@
       if (tabId === 'managersTab') fetchAllManagers();
       if (tabId === 'usersTab') { loadRolesUsers(); loadRoleAssignments(); }
       if (tabId === 'commissionsTab') loadAllCommissions();
-      if (tabId === 'feesCommissionsTab') loadFeesCommissionsTab();
+      if (tabId === 'feesCommissionsTab') { if (userRole !== 'admin') { alert('Fees & Commissions settings are for the System Admin only.'); return; } loadFeesCommissionsTab(); }
+      if (tabId === 'cancelRequestsTab') loadCancellationRequests();
       if (tabId === 'branchHubTab') loadBranchHub();
       if (tabId === 'admActivityTab') loadActivityFeed('tab');
       if (tabId === 'admChatTab') openChatUI();
@@ -3953,6 +4081,7 @@
     }
 
     window.loadFeesCommissionsTab = async function () {
+      if (userRole !== 'admin') return;
       await syncOrgSettings();
       const set_ = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
       set_('feeRegistration', organisationSettings.registrationFee ?? 100);
@@ -4110,41 +4239,66 @@
       loadRoleAssignments();
     };
 
-    /* ----- role dropdown ----- */
-    let activeRoleId = 'member', availableRoles = [];
+    /* ----- role dropdown (one login, many roles) ----- */
+    let activeRoleId = 'member', availableRoles = [], pendingRoleSwitch = null;
     async function computeRolesFor(memberData) {
       const roles = [{ id: 'member', label: 'Member' }];
       const k = officialKey(memberData);
       if (!k) return roles;
-      const ms = await get(ref(db, `managers/${k}`));
-      if (ms.exists()) {
-        const mgr = ms.val();
-        const bs = await get(ref(db, 'branches'));
-        if (bs.exists()) {
-          const heads = Object.entries(bs.val()).filter(([id, b]) => String(b.headManagerUsername || '').toLowerCase() === String(mgr.username || '').toLowerCase());
-          heads.forEach(([id, b]) => roles.push({ id: 'branchhead', label: `Branch Head – ${b.name || id}` }));
-        }
-      }
-      const rs = await get(ref(db, `staffRoles/${k}`));
+      const mk = currentLoggedInMemberKey || '';
+      const [ms, bs, rs] = await Promise.all([get(ref(db, 'managers')), get(ref(db, 'branches')), get(ref(db, `staffRoles/${k}`))]);
+      const branches = bs.exists() ? bs.val() : {};
+      Object.entries(ms.exists() ? ms.val() : {}).forEach(([key, mgr]) => {
+        if (!((mk && mgr.linkedMemberKey === mk) || key === k)) return;
+        Object.entries(branches).filter(([id, b]) => String(b.headManagerUsername || '').toLowerCase() === String(mgr.username || '').toLowerCase())
+          .forEach(([id, b]) => roles.push({ id: 'branchhead:' + key, label: `Branch Head – ${b.name || id}` }));
+      });
       if (rs.exists() && rs.val().director) roles.push({ id: 'director', label: 'Director' });
       return roles;
     }
-    async function initRoleSwitcher() {
+    async function attachLinkedMember(mgr) {
+      try {
+        const mk = await memberKeyForStaff(mgr); if (!mk) return;
+        const sn = await get(ref(db, `members/${mk}`)); if (!sn.exists()) return;
+        currentLoggedInMemberKey = mk; currentLoggedInMemberData = sn.val();
+        memberBranchRecord = currentLoggedInMemberData.branchId ? ((await get(ref(db, `branches/${currentLoggedInMemberData.branchId}`))).val() || null) : null;
+      } catch (e) { console.warn('Could not link staff login to member profile', e); }
+    }
+    async function initRoleSwitcher(startRoleId) {
       const sel = document.getElementById('roleSwitcher'); if (!sel) return;
       try {
         if (currentLoggedInMemberKey) { try { await ensureMembershipNo(currentLoggedInMemberKey); const f = await get(ref(db, `members/${currentLoggedInMemberKey}`)); if (f.exists()) currentLoggedInMemberData = f.val(); } catch (e) { console.warn(e); } }
         const mn = document.getElementById('membershipNoDisplay'); if (mn) mn.innerText = (currentLoggedInMemberData && currentLoggedInMemberData.membershipNo) || '--';
-        availableRoles = await computeRolesFor(currentLoggedInMemberData);
-        activeRoleId = 'member';
-        sel.innerHTML = availableRoles.map(r => `<option value="${r.id}">${escH(r.label)}</option>`).join('');
-        sel.value = 'member';
+        availableRoles = currentLoggedInMemberData ? await computeRolesFor(currentLoggedInMemberData) : [];
+        activeRoleId = availableRoles.some(r => r.id === startRoleId) ? startRoleId : 'member';
+        sel.innerHTML = availableRoles.map(r => `<option value="${escH(r.id)}">${escH(r.label)}</option>`).join('');
+        sel.value = activeRoleId;
         sel.style.display = availableRoles.length > 1 ? 'inline-block' : 'none';
       } catch (e) { console.warn('Role switcher failed', e); sel.style.display = 'none'; }
     }
+    /* the dropdown asks permission first; only Accept actually switches */
+    window.requestRoleSwitch = function (roleId) {
+      const sel = document.getElementById('roleSwitcher');
+      const role = availableRoles.find(r => r.id === roleId);
+      if (!role || roleId === activeRoleId) { if (sel) sel.value = activeRoleId; return; }
+      pendingRoleSwitch = roleId;
+      document.getElementById('roleSwitchText').innerHTML = `Do you want to switch to the <b>${escH(role.label)}</b> portal?<br><small style="color:#666;">You stay signed in. The ${escH(role.label)} dashboard will load now.</small>`;
+      document.getElementById('roleSwitchModal').style.display = 'flex';
+    };
+    window.cancelRoleSwitch = function () {
+      pendingRoleSwitch = null; document.getElementById('roleSwitchModal').style.display = 'none';
+      const sel = document.getElementById('roleSwitcher'); if (sel) sel.value = activeRoleId;
+    };
+    window.confirmRoleSwitch = async function () {
+      const id = pendingRoleSwitch; pendingRoleSwitch = null;
+      document.getElementById('roleSwitchModal').style.display = 'none';
+      if (id) await window.switchActiveRole(id);
+    };
     window.switchActiveRole = async function (roleId) {
       const sel = document.getElementById('roleSwitcher');
       try {
         if (!currentLoggedInMemberData) return;
+        if (!availableRoles.some(r => r.id === roleId)) { alert('You are not assigned to that role.'); if (sel) sel.value = activeRoleId; return; }
         if (roleId === 'member') {
           userRole = null; currentManagerUsername = null; currentManagerKey = null;
           isBranchHead = false; currentBranchId = ''; currentBranchRecord = null;
@@ -4160,32 +4314,31 @@
           document.getElementById('memberTabBtnProfile').classList.add('active');
           checkWithdrawalWindow();
           setTimeout(refreshBadges, 500);
-        } else if (roleId === 'manager' || roleId === 'branchhead') {
-          const k = officialKey(currentLoggedInMemberData);
-          const ms = await get(ref(db, `managers/${k}`)); if (!ms.exists()) { alert('Manager role not found for this account.'); sel.value = activeRoleId; return; }
+        } else if (roleId.startsWith('branchhead') || roleId === 'manager') {
+          const k = roleId.includes(':') ? roleId.split(':')[1] : officialKey(currentLoggedInMemberData);
+          const ms = await get(ref(db, `managers/${k}`)); if (!ms.exists()) { alert('Branch Head role not found for this account.'); if (sel) sel.value = activeRoleId; return; }
           const mgr = ms.val();
           userRole = 'manager'; currentManagerUsername = mgr.username;
           await loadManagerBranchContext(mgr);
           currentManagerKey = k;
-          if (roleId === 'manager') isBranchHead = false;
-          else if (!isBranchHead) { alert('You are not the Branch Head of this branch.'); sel.value = activeRoleId; return; }
+          if (!isBranchHead) { alert('You are not the Branch Head of this branch.'); userRole = null; if (sel) sel.value = activeRoleId; return; }
           setupPanelForRole();
         } else if (roleId === 'director') {
           const rs = await get(ref(db, `staffRoles/${officialKey(currentLoggedInMemberData)}`));
-          if (!rs.exists() || !rs.val().director) { alert('Director role not found for this account.'); sel.value = activeRoleId; return; }
+          if (!rs.exists() || !rs.val().director) { alert('Director role not found for this account.'); if (sel) sel.value = activeRoleId; return; }
           userRole = 'director'; currentManagerUsername = 'director'; currentManagerKey = 'director';
           isBranchHead = false; currentBranchId = ''; currentBranchRecord = null;
           setupPanelForRole();
         }
-        activeRoleId = roleId; sel.value = roleId;
-      } catch (err) { console.error(err); alert('Could not switch role. Please try again.'); sel.value = activeRoleId; }
+        activeRoleId = roleId; if (sel) sel.value = roleId;
+      } catch (err) { console.error(err); alert('Could not switch role. Please try again.'); if (sel) sel.value = activeRoleId; }
     };
     const _logoutAllBase = window.logoutAll;
     window.logoutAll = function () {
       _logoutAllBase();
       const sel = document.getElementById('roleSwitcher'); if (sel) { sel.style.display = 'none'; sel.innerHTML = ''; }
       const bl = document.getElementById('bellBtn'); if (bl) bl.style.display = 'none';
-      activeRoleId = 'member'; availableRoles = []; isBranchHead = false; currentBranchId = ''; currentBranchRecord = null;
+      activeRoleId = 'member'; availableRoles = []; pendingRoleSwitch = null; isBranchHead = false; currentBranchId = ''; currentBranchRecord = null; loginSource = 'member';
     };
 
     /* ----- Admin: assign / remove roles ----- */
@@ -4196,9 +4349,10 @@
       const sel = document.getElementById('raBranch');
       if (sel) { const prev = sel.value; sel.innerHTML = Object.keys(branches).length ? Object.entries(branches).map(([id, b]) => `<option value="${id}">${escH(b.name || id)}</option>`).join('') : '<option value="">COT MAIN BRANCH</option>'; if (prev) sel.value = prev; else if (branches[MAIN_BRANCH_ID]) sel.value = MAIN_BRANCH_ID; }
       const byKey = {}; Object.values(members).forEach(m => { byKey[officialKey(m)] = m; });
-      const keys = [...new Set([...Object.keys(managers), ...Object.keys(staff).filter(k => staff[k] && staff[k].director)])];
+      const headUsers = new Set(Object.values(branches).map(b => String(b.headManagerUsername || '').toLowerCase()).filter(Boolean));
+      const keys = [...new Set([...Object.keys(managers).filter(k => headUsers.has(String(managers[k].username || '').toLowerCase())), ...Object.keys(staff).filter(k => staff[k] && staff[k].director)])];
       body.innerHTML = keys.length ? keys.map(k => {
-        const mem = byKey[k] || {}, mgr = managers[k];
+        const mgr = managers[k], mem = byKey[k] || (mgr && members[mgr.linkedMemberKey]) || {};
         const roles = ['<span class="badge badge-credit">Member</span>'];
         const acts = [];
         if (mgr) {
@@ -4222,6 +4376,7 @@
       const match = await findMemberByNationalId(q);
       if (!match) { alert('No member found with: ' + q + '\nOfficials must be registered members first.'); return; }
       const m = match.data, k = officialKey(m), role = document.getElementById('raRole').value;
+      if (role !== 'director') { alert('The System Admin assigns the Director role only. Branch Heads are created and assigned by the Director in the Branches tab.'); return; }
       await ensureMembershipNo(match.key);
       if (role === 'branchhead') {
         const branchId = document.getElementById('raBranch').value || MAIN_BRANCH_ID;
@@ -4441,7 +4596,7 @@
     window.profileSignOut=function(){closeProfileMenu();window.logoutAll();};
     window.openProfileChangePin=function(){
       closeProfileMenu();
-      if(currentLoggedInMemberKey){openChangePinModal();return;}
+      if(!(userRole&&loginSource==='staff')&&currentLoggedInMemberKey){openChangePinModal();return;}
       if(!userRole){return;}
       document.getElementById('staffPinForm').reset();document.getElementById('staffPinModal').style.display='flex';
     };
@@ -4464,6 +4619,139 @@
     });
     {const lb=document.getElementById('memberLogoutBtn');if(lb)new MutationObserver(()=>{const on=lb.style.display!=='none';document.getElementById('profileMenu').style.display=on?'block':'none';if(on)refreshProfileMenu();else closeProfileMenu();}).observe(lb,{attributes:true,attributeFilter:['style']});}
 
+    /* ===================== UPDATE PACK ===================== */
+    const DEFAULT_HEAD_PASSKEY = '123456';
+    const headCredText = info => info ? `\n\nBranch Head staff login:\nUsername: ${info.username}\nPassword: ${info.passkeyIsDefault ? DEFAULT_HEAD_PASSKEY + ' (default - they change it under Profile > Change Login PIN)' : '(their own password)'}\n\nThey can also sign in with their normal member account and switch roles from the dropdown.` : '';
+
+    /* ---------- Branch Head cancellation requests -> Director ---------- */
+    const CANCEL_LOAN_RE = /loan issued|loan repayment|loan interest/i;
+    const txArr = m => Array.isArray(m.transactions) ? m.transactions.slice() : Object.values(m.transactions || {});
+    const SIG_FIELDS = ['date', 'desc', 'debit', 'credit', 'balance'];
+    const sigOf = t => { const o = {}; SIG_FIELDS.forEach(f => o[f] = String(t[f] ?? '')); return o; };
+    const sameSig = (t, g) => !!t && !!g && SIG_FIELDS.every(f => String(t[f] ?? '') === String(g[f] ?? ''));
+    const isCancellableTx = t => !!t && !t.cancelled && (/^savings deposit$/i.test(String(t.desc || '').trim()) || CANCEL_LOAN_RE.test(String(t.desc || '')));
+    const cancelAmountOf = t => binNum(t.debit) || binNum(t.credit);
+    const cancelStatusBadge = st => `<span class="badge ${st === 'Accepted' ? 'badge-credit' : st === 'Rejected' ? 'badge-debit' : 'badge-pending'}">${esc(st)}</span>`;
+    let cancelCtx = null;
+
+    window.loadCancelActivity = async function () {
+      if (userRole !== 'manager' || !isBranchHead) return;
+      const [mS, rS] = await Promise.all([get(ref(db, 'members')), get(ref(db, 'cancellationRequests'))]);
+      const members = mS.exists() ? mS.val() : {};
+      const reqs = Object.entries(rS.exists() ? rS.val() : {}).map(([id, r]) => ({ id, ...r })).filter(r => r.branchId === currentBranchId).sort((a, b) => String(b.requestedAt).localeCompare(String(a.requestedAt)));
+      const keyOf = (k, g) => k + '|' + SIG_FIELDS.map(f => String(g[f] ?? '')).join('|');
+      const pending = new Set(reqs.filter(r => r.status === 'Pending').map(r => keyOf(r.memberKey, r.tx || {})));
+      const rows = [];
+      Object.entries(members).forEach(([k, m]) => { if (!inBranch(m, currentBranchId)) return; txArr(m).forEach((t, i) => { if (isCancellableTx(t)) rows.push({ k, i, m, t }); }); });
+      rows.sort((a, b) => parseCommDate(b.t.date) - parseCommDate(a.t.date));
+      document.getElementById('cancelActivityBody').innerHTML = rows.length ? rows.slice(0, 400).map(r => `<tr><td>${esc(String(r.t.date).replace('T', ' '))}</td><td>${esc(r.m.name || '')}</td><td>${esc(r.m.nationalId || r.k)}</td><td>${esc(r.t.desc)}</td><td class="text-right">${commFmt(cancelAmountOf(r.t))}</td><td>${pending.has(keyOf(r.k, sigOf(r.t))) ? '<span class="badge badge-pending">Cancellation pending</span>' : `<button class="btn-danger" onclick="openCancelRequest('${r.k}',${r.i})">Request Cancel</button>`}</td></tr>`).join('') : '<tr><td colspan="6" class="empty-state">No savings or loan entries to cancel.</td></tr>';
+      document.getElementById('cancelMyRequestsBody').innerHTML = reqs.length ? reqs.slice(0, 100).map(r => `<tr><td>${esc(String(r.requestedAt || '').replace('T', ' ').slice(0, 16))}</td><td>${esc(r.memberName || '')} (${esc(r.nationalId || '')})</td><td>${esc(r.activity || '')}</td><td class="text-right">${commFmt(r.amount)}</td><td>${esc(r.reason || '')}</td><td>${cancelStatusBadge(r.status)}${r.decisionNote ? `<br><small>Director: ${esc(r.decisionNote)}</small>` : ''}</td></tr>`).join('') : '<tr><td colspan="6" class="empty-state">No requests yet.</td></tr>';
+    };
+    function openCancelModal(title, summaryHtml, label, btn) {
+      document.getElementById('cancelReasonTitle').innerText = title;
+      document.getElementById('cancelReasonSummary').innerHTML = summaryHtml;
+      document.getElementById('cancelReasonLabel').innerText = label;
+      document.getElementById('cancelReasonSubmit').innerText = btn;
+      document.getElementById('cancelReasonSubmit').disabled = false;
+      document.getElementById('cancelReasonText').value = '';
+      document.getElementById('cancelReasonModal').style.display = 'flex';
+    }
+    window.closeCancelModal = function () { cancelCtx = null; document.getElementById('cancelReasonModal').style.display = 'none'; };
+    window.openCancelRequest = async function (memberKey, idx) {
+      if (userRole !== 'manager' || !isBranchHead) { alert('Only the Branch Head can request a cancellation.'); return; }
+      const sn = await get(ref(db, `members/${memberKey}`)); if (!sn.exists()) { alert('Member not found.'); return; }
+      const m = sn.val();
+      if (!inBranch(m, currentBranchId)) { alert('This member is not in your branch.'); return; }
+      const t = txArr(m)[idx];
+      if (!isCancellableTx(t)) { alert('This entry can no longer be cancelled. The list will refresh.'); loadCancelActivity(); return; }
+      const rs = await get(ref(db, 'cancellationRequests'));
+      if (Object.values(rs.exists() ? rs.val() : {}).some(r => r.status === 'Pending' && r.memberKey === memberKey && sameSig(t, r.tx))) { alert('A cancellation request for this entry is already waiting for the Director.'); loadCancelActivity(); return; }
+      cancelCtx = { mode: 'request', memberKey, idx, memberName: m.name || '', nationalId: m.nationalId || memberKey, tx: sigOf(t), activity: t.desc, amount: cancelAmountOf(t) };
+      openCancelModal('Cancel Activity', `<b>${esc(t.desc)}</b> of <b>${commFmt(cancelAmountOf(t))}</b><br>Member: ${esc(m.name || '')} (${esc(m.nationalId || memberKey)})<br>Recorded: ${esc(String(t.date).replace('T', ' '))}`, 'Reason for cancelling (required)', 'Submit to Director');
+    };
+    window.openRejectCancellation = async function (id) {
+      if (userRole !== 'director') return;
+      const sn = await get(ref(db, `cancellationRequests/${id}`)); if (!sn.exists() || sn.val().status !== 'Pending') { alert('This request has already been decided.'); loadCancellationRequests(); return; }
+      const r = sn.val();
+      cancelCtx = { mode: 'reject', id, req: r };
+      openCancelModal('Reject Cancellation', `<b>${esc(r.activity)}</b> of <b>${commFmt(r.amount)}</b> for ${esc(r.memberName || '')}<br>Branch Head's reason: ${esc(r.reason || '')}`, 'Why are you rejecting it? (required)', 'Reject Request');
+    };
+    window.submitCancelReason = async function () {
+      const c = cancelCtx; if (!c) return;
+      const reason = document.getElementById('cancelReasonText').value.trim();
+      if (reason.length < 5) { alert('Please write the reason before submitting.'); return; }
+      const btn = document.getElementById('cancelReasonSubmit'); btn.disabled = true;
+      try {
+        const now = getNowISOString();
+        if (c.mode === 'request') {
+          const id = `${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+          await set(ref(db, `cancellationRequests/${id}`), { memberKey: c.memberKey, memberName: c.memberName, nationalId: c.nationalId, branchId: currentBranchId, branchName: (currentBranchRecord && currentBranchRecord.name) || '', activity: c.activity, amount: c.amount, txIndex: c.idx, tx: c.tx, reason, requestedBy: currentManagerUsername || '', requestedAt: now, status: 'Pending' });
+          logAction(`${currentManagerUsername} (Branch Head) asked to cancel ${c.activity} of KES ${Number(c.amount).toLocaleString()} for ${c.memberName}. Reason: ${reason}`, { branchId: currentBranchId, type: 'CANCEL' });
+          closeCancelModal(); alert('Cancellation request sent to the Director.'); loadCancelActivity();
+        } else {
+          await update(ref(db, `cancellationRequests/${c.id}`), { status: 'Rejected', decisionNote: reason, decidedAt: now, decidedBy: currentManagerUsername || 'director' });
+          logAction(`Cancellation of ${c.req.activity} (KES ${Number(c.req.amount).toLocaleString()}) for ${c.req.memberName} was rejected. ${reason}`, { branchId: c.req.branchId, type: 'CANCEL' });
+          closeCancelModal(); loadCancellationRequests(); updateCancelBadge();
+        }
+      } catch (e) { alert('Could not save: ' + (e.message || e)); btn.disabled = false; }
+    };
+    /* marks the entry Cancelled, takes its effect off the balances, keeps it visible on the record */
+    async function applyCancellation(req) {
+      const mref = ref(db, `members/${req.memberKey}`), sn = await get(mref);
+      if (!sn.exists()) throw new Error('The member record no longer exists.');
+      const m = sn.val(), arr = txArr(m);
+      let idx = sameSig(arr[req.txIndex], req.tx) ? req.txIndex : arr.findIndex(x => sameSig(x, req.tx));
+      if (idx < 0) throw new Error('This entry has changed or was already removed, so it can no longer be cancelled.');
+      const t = arr[idx]; if (t.cancelled) throw new Error('This entry is already cancelled.');
+      const isLoan = CANCEL_LOAN_RE.test(String(t.desc || ''));
+      const delta = isLoan ? (/repayment/i.test(t.desc) ? -binNum(t.credit) : binNum(t.debit)) : binRound(binNum(t.credit) - binNum(t.debit));
+      const cls = x => CANCEL_LOAN_RE.test(String(x.desc || '')) === isLoan;
+      const cur = binNum(isLoan ? m.loanBalance : m.savingsTotal), next = binRound(cur - delta);
+      if (next < 0) throw new Error(isLoan ? 'Cancelling this would make the loan balance negative.' : "Cancelling this deposit would take the member's savings below zero (money was probably withdrawn already).");
+      for (let j = idx + 1; j < arr.length; j++) if (cls(arr[j]) && arr[j].balance !== '-' && arr[j].balance != null && binRound(binNum(arr[j].balance) - delta) < 0) throw new Error('Later entries depend on this one, so it cannot be cancelled without making a balance negative.');
+      const now = getNowISOString();
+      let prevBal = 0; for (let j = idx - 1; j >= 0; j--) if (cls(arr[j]) && arr[j].balance != null && arr[j].balance !== '-') { prevBal = binNum(arr[j].balance); break; }
+      const amount = cancelAmountOf(t);
+      arr[idx] = { ...t, desc: `${t.desc} (Cancelled)`, originalDesc: t.desc, originalDebit: t.debit, originalCredit: t.credit, note: `Reason: ${req.reason}`, debit: '-', credit: '-', balance: prevBal, cancelled: true, cancelledAmount: amount, cancelReason: req.reason, cancelledAt: now, cancelledBy: currentManagerUsername || 'director' };
+      for (let j = idx + 1; j < arr.length; j++) if (cls(arr[j]) && arr[j].balance !== '-' && arr[j].balance != null) arr[j] = { ...arr[j], balance: binRound(binNum(arr[j].balance) - delta) };
+      await update(mref, { transactions: arr, [isLoan ? 'loanBalance' : 'savingsTotal']: next });
+      if (/loan interest/i.test(String(t.desc || ''))) {
+        const os = await get(ref(db, 'organisationTransactions'));
+        const hit = Object.entries(os.exists() ? os.val() : {}).find(([oid, o]) => !o.cancelled && /loan interest/i.test(String(o.transactionType || '')) && String(o.nationalId || '') === String(m.nationalId || '') && String(o.date || '') === String(t.date || '') && Number(o.amount || 0) === binNum(t.debit));
+        if (hit) await update(ref(db, `organisationTransactions/${hit[0]}`), { cancelled: true, transactionType: 'Loan Interest (Cancelled)', debit: 0, credit: 0, total: 0, cancelReason: req.reason, cancelledAt: now });
+      }
+    }
+    window.acceptCancellation = async function (id) {
+      if (userRole !== 'director') { alert('Only the Director can accept cancellation requests.'); return; }
+      window._cancelBusy = window._cancelBusy || {}; if (window._cancelBusy[id]) return; window._cancelBusy[id] = true;
+      try {
+        const sn = await get(ref(db, `cancellationRequests/${id}`));
+        if (!sn.exists() || sn.val().status !== 'Pending') { alert('This request has already been decided.'); loadCancellationRequests(); return; }
+        const r = { id, ...sn.val() };
+        if (!confirm(`Accept the cancellation of ${r.activity} (KES ${Number(r.amount).toLocaleString()}) for ${r.memberName}?\n\nReason given: ${r.reason}\n\nThe entry will stop counting toward balances and remain on the record as Cancelled.`)) return;
+        try { await applyCancellation(r); } catch (e) { alert(e.message || 'Could not cancel this entry.'); return; }
+        await update(ref(db, `cancellationRequests/${id}`), { status: 'Accepted', decidedAt: getNowISOString(), decidedBy: currentManagerUsername || 'director' });
+        logAction(`Cancellation accepted: ${r.activity} of KES ${Number(r.amount).toLocaleString()} for ${r.memberName} (${r.reason})`, { branchId: r.branchId, memberKey: r.memberKey, type: 'CANCEL', memberText: `Your ${r.activity} of KES ${Number(r.amount).toLocaleString()} was cancelled. Reason: ${r.reason}` });
+        alert('Cancellation accepted. The entry now shows as Cancelled on the transactions record.');
+        loadCancellationRequests(); updateCancelBadge(); try { fetchSavingsTabSummary(); } catch (e) {}
+      } finally { delete window._cancelBusy[id]; }
+    };
+    window.loadCancellationRequests = async function () {
+      const body = document.getElementById('cancelReqBody'); if (!body || userRole !== 'director') return;
+      const f = (document.getElementById('cancelReqFilter') || {}).value || 'Pending';
+      const sn = await get(ref(db, 'cancellationRequests'));
+      let list = Object.entries(sn.exists() ? sn.val() : {}).map(([id, r]) => ({ id, ...r })).sort((a, b) => String(b.requestedAt).localeCompare(String(a.requestedAt)));
+      if (f !== 'ALL') list = list.filter(r => r.status === f);
+      body.innerHTML = list.length ? list.map(r => `<tr><td>${esc(String(r.requestedAt || '').replace('T', ' ').slice(0, 16))}</td><td>${esc(r.branchName || '-')}<br><small style="color:#666">${esc(r.requestedBy || '')}</small></td><td>${esc(r.memberName || '')}<br><small style="color:#666">${esc(r.nationalId || '')}</small></td><td>${esc(r.activity || '')}</td><td class="text-right">${commFmt(r.amount)}</td><td>${esc(r.reason || '')}</td><td>${cancelStatusBadge(r.status)}${r.decisionNote ? `<br><small>${esc(r.decisionNote)}</small>` : ''}</td><td>${r.status === 'Pending' ? `<div class="btn-action-group"><button class="btn-submit" style="width:auto;margin:0;padding:6px 12px" onclick="acceptCancellation('${r.id}')">Accept</button><button class="btn-danger" onclick="openRejectCancellation('${r.id}')">Reject</button></div>` : '-'}</td></tr>`).join('') : '<tr><td colspan="8" class="empty-state">No requests.</td></tr>';
+      updateCancelBadge();
+    };
+    async function updateCancelBadge() {
+      const b = document.getElementById('cancelReqBadge'); if (!b || userRole !== 'director') return;
+      const sn = await get(ref(db, 'cancellationRequests'));
+      const n = Object.values(sn.exists() ? sn.val() : {}).filter(r => r.status === 'Pending').length;
+      b.innerText = n; b.style.display = n ? 'inline-block' : 'none';
+    }
+
     window.switchManagerTab = function(tabId, e) {
       document.querySelectorAll('#managerPortalContent .mgr-tab').forEach(b => b.classList.remove('active'));
       document.querySelectorAll('#managerPortalContent .tab-content').forEach(c => c.classList.remove('active'));
@@ -4478,6 +4766,7 @@
       if (tabId === 'mgrBranchLoansTab') loadBranchLoans();
       if (tabId === 'mgrBranchWdTab') loadBranchPending();
       if (tabId === 'mgrFinesTab') loadBranchFines();
+      if (tabId === 'mgrCancelTab') loadCancelActivity();
       if (tabId === 'mgrActivityTab') loadActivityFeed('tab');
       if (tabId === 'mgrChatTab') openChatUI();
       if (tabId === 'mgrProfileTab' || tabId === 'mgrSavingsTab' || tabId === 'mgrLoansTab') loadStaffOwnLedger("manager");
