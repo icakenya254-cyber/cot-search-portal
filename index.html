@@ -4246,14 +4246,20 @@
       const k = officialKey(memberData);
       if (!k) return roles;
       const mk = currentLoggedInMemberKey || '';
-      const [ms, bs, rs] = await Promise.all([get(ref(db, 'managers')), get(ref(db, 'branches')), get(ref(db, `staffRoles/${k}`))]);
+      const norm = u => String(u || '').toLowerCase().replace(/[^a-z0-9]/g, '_');
+      /* read only the records we need (never the whole managers list) */
+      const [bs, rs] = await Promise.all([get(ref(db, 'branches')), get(ref(db, `staffRoles/${k}`)).catch(() => null)]);
       const branches = bs.exists() ? bs.val() : {};
-      Object.entries(ms.exists() ? ms.val() : {}).forEach(([key, mgr]) => {
-        if (!((mk && mgr.linkedMemberKey === mk) || key === k)) return;
-        Object.entries(branches).filter(([id, b]) => String(b.headManagerUsername || '').toLowerCase() === String(mgr.username || '').toLowerCase())
-          .forEach(([id, b]) => roles.push({ id: 'branchhead:' + key, label: `Branch Head – ${b.name || id}` }));
-      });
-      if (rs.exists() && rs.val().director) roles.push({ id: 'director', label: 'Director' });
+      for (const [id, b] of Object.entries(branches)) {
+        const uname = String(b.headManagerUsername || '').trim(); if (!uname) continue;
+        const key = norm(uname);
+        try {
+          const ms = await get(ref(db, `managers/${key}`)); if (!ms.exists()) continue;
+          const mgr = ms.val();
+          if ((mk && mgr.linkedMemberKey === mk) || key === k || norm(mgr.username) === k) roles.push({ id: 'branchhead:' + key, label: `Branch Head – ${b.name || id}` });
+        } catch (e) { console.warn('Role lookup failed for branch', id, e); }
+      }
+      if (rs && rs.exists() && rs.val().director) roles.push({ id: 'director', label: 'Director' });
       return roles;
     }
     async function attachLinkedMember(mgr) {
@@ -4584,7 +4590,7 @@
         name=name||currentManagerUsername||'Manager';role=isBranchHead?'Branch Head'+((currentBranchRecord&&currentBranchRecord.name)?' · '+currentBranchRecord.name:''):'Manager';
       }else if(m){name=m.name||'Member';role='Member';id=m.nationalId||'';}
       const set_=(i,v)=>{const e=document.getElementById(i);if(e)e.innerText=v;};
-      set_('profileMenuName',(name||'Profile').split(' ')[0]);set_('profileMenuFullName',name||'--');set_('profileMenuRole',role);set_('profileMenuId',id?('ID: '+id):'');
+      set_('profileMenuName',(name||'Profile').split(' ')[0]);{const rr=document.getElementById('profileMenuRole');if(rr&&currentLoggedInMemberKey&&typeof availableRoles!=='undefined')rr.innerText=(role||'')+(availableRoles.length>1?' · '+availableRoles.length+' roles (use the switcher at the top)':' · no extra roles assigned');}set_('profileMenuFullName',name||'--');set_('profileMenuRole',role);set_('profileMenuId',id?('ID: '+id):'');
     }
     window.toggleProfileMenu=function(e){
       if(e)e.stopPropagation();
