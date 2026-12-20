@@ -2108,7 +2108,7 @@
       const [mgrSnap, brSnap] = await Promise.all([get(child(ref(db), "managers")), get(child(ref(db), "branches"))]);
       if (mgrSnap.exists()) {
         const mgrs = mgrSnap.val(), brs = brSnap.exists() ? brSnap.val() : {};
-        const heads = Object.values(brs).filter(b => !b.isMain && b.headManagerUsername).map(b => [String(b.headManagerUsername).toLowerCase(), b.name]);
+        const heads = Object.values(brs).filter(b => b.headManagerUsername).map(b => [String(b.headManagerUsername).toLowerCase(), b.name]);
         for (const k in mgrs) {
           const mgr = mgrs[k], h = heads.find(x => x[0] === String(mgr.username || '').toLowerCase());
           if (h) select.innerHTML += `<option value="${mgr.username}">${mgr.name} - ${h[1]}</option>`;
@@ -2437,7 +2437,7 @@
       const match = await findMemberByNationalId(q);
       if (!match) { alert('No member found with: ' + q + '\nThe Branch Head must be a registered member first.'); return; }
       const bs = await get(ref(db, `branches/${bid}`));
-      if (!bs.exists() || bs.val().isMain) { alert('COT MAIN BRANCH has no Branch Head. It is run by the Director and System Admin.'); return; }
+      if (!bs.exists()) { alert('Branch not found.'); return; }
       await makeBranchHead(bid, match.key, match.data);
       alert(`${match.data.name} is now the Branch Head of ${bs.val().name}. They log in with their normal member login and switch to the Branch Head role from the dropdown.`);
       pendingManagerBranchId = '';
@@ -2503,7 +2503,7 @@
       if(!reqSnap.exists()){alert("Withdrawal request was not found.");return;}
       const reqData=reqSnap.val();
       if(reqData.status!=="Pending"){alert("Only pending withdrawal requests can be approved.");return;}
-      if(userRole==='manager'&&(!isBranchHead||(reqData.branchId||'')!==currentBranchId)){alert('Only the Branch Head of this branch can approve this withdrawal.');return;}
+      if(userRole==='manager'&&(!isBranchHead||(reqData.branchId||MAIN_BRANCH_ID)!==currentBranchId)){alert('Only the Branch Head of this branch can approve this withdrawal.');return;}
       const memberRef=ref(db,`members/${memberKey}`),memberSnap=await get(memberRef);
       if(!memberSnap.exists()){alert("Member record was not found.");return;}
       const m=memberSnap.val(),requested=Number(reqData.amount||amount||0),savings=Number(m.savingsTotal||0),loanDue=Number(m.loanBalance||0),available=Math.max(0,savings-loanDue);
@@ -2545,7 +2545,7 @@
     };
 
     window.rejectWithdrawal = async function(wId) {
-      if(userRole==='manager'){const s=await get(ref(db,`withdrawals/${wId}`)),w=s.val()||{};if(!isBranchHead||(w.branchId||'')!==currentBranchId){alert('Only the Branch Head of this branch can reject this withdrawal.');return;}}
+      if(userRole==='manager'){const s=await get(ref(db,`withdrawals/${wId}`)),w=s.val()||{};if(!isBranchHead||(w.branchId||MAIN_BRANCH_ID)!==currentBranchId){alert('Only the Branch Head of this branch can reject this withdrawal.');return;}}
       const rejW=(await get(ref(db,`withdrawals/${wId}`))).val()||{};
       await update(ref(db, `withdrawals/${wId}`), { status: "Rejected" });
       logAction(`Withdrawal of KES ${Number(rejW.amount||0).toLocaleString()} for ${rejW.name||'member'} rejected by ${currentManagerUsername||userRole}`,{branchId:rejW.branchId||'',memberKey:rejW.memberKey,type:'WITHDRAWAL',memberText:`Your withdrawal request of KES ${Number(rejW.amount||0).toLocaleString()} was rejected.`});
@@ -3046,7 +3046,7 @@
     const wdScopeId=()=>currentBranchId===MAIN_BRANCH_ID?'':currentBranchId;
     async function loadManagerBranchContext(mgr){
       currentBranchId=mgr.branchId||'';currentBranchRecord=null;isBranchHead=false;
-      if(currentBranchId){const s=await get(ref(db,`branches/${currentBranchId}`));if(s.exists()){currentBranchRecord=s.val();isBranchHead=!currentBranchRecord.isMain&&String(currentBranchRecord.headManagerUsername||'').toLowerCase()===String(mgr.username||'').toLowerCase();}}
+      if(currentBranchId){const s=await get(ref(db,`branches/${currentBranchId}`));if(s.exists()){currentBranchRecord=s.val();isBranchHead=String(currentBranchRecord.headManagerUsername||'').toLowerCase()===String(mgr.username||'').toLowerCase();}}
     }
     async function loadBranchNames(){const s=await get(ref(db,'branches'));window.branchNameCache={};if(s.exists())Object.entries(s.val()).forEach(([id,b])=>window.branchNameCache[id]=b.name||id);}
     async function cacheMemberBranches(){const s=await get(ref(db,'members'));window.memberBranchById={};if(s.exists())Object.values(s.val()).forEach(m=>window.memberBranchById[String(m.nationalId||'').trim()]=m.branchId||'');}
@@ -3167,10 +3167,10 @@
       const s=await get(ref(db,`branches/${id}`));if(!s.exists()){alert('Branch not found.');return;}
       const b=s.val(),pd=b.paymentDetails||{};
       document.getElementById('ubId').value=id;
-      document.getElementById('ubName').value=b.name||'';document.getElementById('ubName').readOnly=!!b.isMain;
+      document.getElementById('ubName').value=b.name||'';document.getElementById('ubName').readOnly=false;
       document.getElementById('ubAddress').value=b.address||'';
       {const hg=document.getElementById('ubHeadGroup'),hi=document.getElementById('ubHead'),hc=document.getElementById('ubHeadCurrent');
-       hi.value='';hg.style.display=b.isMain?'none':'';
+       hi.value='';hg.style.display='';
        let cur='Not assigned';
        if(b.headManagerUsername){const hm=await get(ref(db,`managers/${String(b.headManagerUsername).toLowerCase().replace(/[^a-z0-9]/g,'_')}`));cur=hm.exists()?`${hm.val().name||b.headManagerUsername} (${b.headManagerUsername})`:b.headManagerUsername;}
        hc.innerText='Current Branch Head: '+cur+'. Leave blank to keep.';}
@@ -3190,7 +3190,7 @@
       const headQ=document.getElementById('ubHead').value.trim();
       if(headQ){
         const bsnap=await get(ref(db,`branches/${id}`));
-        if(bsnap.exists()&&bsnap.val().isMain){alert('COT MAIN BRANCH has no Branch Head. It is run by the Director and System Admin.');}
+        if(!bsnap.exists()){alert('Branch not found.');}
         else{
           const hm=await findMemberByNationalId(headQ);
           if(!hm){alert('No member found with: '+headQ+'. The branch details were saved, but the Branch Head was not changed.');}
@@ -3246,7 +3246,7 @@
       document.getElementById('branchListView').style.display='none';document.getElementById('branchDetailView').style.display='';
       document.getElementById('branchDetailTitle').innerText=branches[id].name||id;
       document.getElementById('branchDetailSub').innerText=`Branch Head: ${branches[id].headManagerUsername||'not assigned'}`+(branches[id].address?` · ${branches[id].address}`:'');
-      document.getElementById('bvStatManagers').innerText=branchView.managers.length?(branchView.managers[0].name||branchView.managers[0].username):(branches[id].isMain?'Director / Admin':'Not assigned');
+      document.getElementById('bvStatManagers').innerText=branchView.managers.length?(branchView.managers[0].name||branchView.managers[0].username):'Not assigned';
       document.getElementById('bvStatMembers').innerText=branchView.members.length;
       document.getElementById('bvStatSavings').innerText=commFmt(branchView.members.reduce((n,m)=>n+Number(m.savingsTotal||0),0));
       document.getElementById('bvStatLoans').innerText=commFmt(branchView.members.reduce((n,m)=>n+Number(m.loanBalance||0),0));
@@ -3263,11 +3263,11 @@
     function headEarned(m){const logs=Array.isArray(m.commissionsHistory)?m.commissionsHistory:Object.values(m.commissionsHistory||{});return logs.reduce((n,l)=>{const a=Number(l.amount||0);return n+((a>0||String(l.type||'').startsWith('COMMISSION_REVERSAL'))?a:0);},0);}
     function renderBranchManagers(){
       const isMain=!!branchView.branch.isMain,btn=document.getElementById('bvAssignHeadBtn');
-      if(btn){btn.style.display=isMain?'none':'';btn.innerText=branchView.managers.length?'Change Branch Head':'+ Assign Branch Head';}
+      if(btn){btn.style.display='';btn.innerText=branchView.managers.length?'Change Branch Head':'+ Assign Branch Head';}
       document.getElementById('bvManagersBody').innerHTML=branchView.managers.length?branchView.managers.map(m=>{
         const cnt=branchView.members.length;
         return `<tr><td><strong>${esc(m.name||'')}</strong></td><td>${esc(m.username||'')}</td><td><span class="badge badge-credit">Branch Head</span></td><td>${cnt}</td><td class="text-right" style="color:var(--mpesa-color);font-weight:bold;">${commFmt(headEarned(m))}</td><td><div class="btn-action-group"><button class="btn-danger" onclick="setBranchHead('')">Remove Head</button></div></td></tr>`;
-      }).join(''):`<tr><td colspan="6" class="empty-state">${isMain?'COT MAIN BRANCH is run by the Director and System Admin.':'No Branch Head assigned yet. Click + Assign Branch Head.'}</td></tr>`;
+      }).join(''):`<tr><td colspan="6" class="empty-state">No Branch Head assigned yet. Click + Assign Branch Head.</td></tr>`;
     }
     function renderBranchMembers(){
       document.getElementById('bvMembersBody').innerHTML=branchView.members.length?branchView.members.map(m=>`<tr><td><strong>${m.nationalId||'-'}</strong></td><td>${m.name||''}</td><td>${m.phone||'-'}</td><td>${m.managerUsername||'-'}</td><td class="text-right">${commFmt(m.savingsTotal)}</td><td class="text-right">${commFmt(m.loanBalance)}</td><td><button onclick="viewMemberHistory('${m.key}')" style="padding:4px 8px;font-size:.8rem;cursor:pointer">View History</button></td></tr>`).join(''):'<tr><td colspan="7" class="empty-state">No members in this branch.</td></tr>';
@@ -3431,7 +3431,7 @@
         if(!branches[MAIN_BRANCH_ID])need('branch_'+MAIN_BRANCH_ID,{type:'branch',branchId:MAIN_BRANCH_ID,title:'COT MAIN BRANCH – Group'});
       }else{
         const m=currentLoggedInMemberData||{},b=m.branchId||MAIN_BRANCH_ID,dm='dm_'+currentLoggedInMemberKey;
-        need('branch_'+b,{type:'branch',branchId:b,title:(b===MAIN_BRANCH_ID?'COT MAIN BRANCH':(branches[b]&&branches[b].name)||b)+' – Group'});
+        need('branch_'+b,{type:'branch',branchId:b,title:((branches[b]&&branches[b].name)||(b===MAIN_BRANCH_ID?'COT MAIN BRANCH':b))+' – Group'});
         need(dm,dmRoomMeta(currentLoggedInMemberKey,m));
         if(rooms[dm]&&(rooms[dm].managerUsername||'')!==(m.managerUsername||'')){rooms[dm].managerUsername=m.managerUsername||'';ups[`chatRooms/${dm}/managerUsername`]=m.managerUsername||'';}
       }
@@ -3677,9 +3677,9 @@
       const amt = p => Math.round(base * Number(p)) / 100;
       const tail = ctx && ctx.label ? ` - ${ctx.label}` : '';
       let head = '';
-      if (ctx && ctx.branchId) {
-        const bs = await get(ref(db, `branches/${ctx.branchId}`));
-        if (bs.exists() && !bs.val().isMain) head = bs.val().headManagerUsername || '';
+      if (ctx) {
+        const bs = await get(ref(db, `branches/${ctx.branchId || MAIN_BRANCH_ID}`));
+        if (bs.exists()) head = bs.val().headManagerUsername || '';
         if (head) { const ms = await get(ref(db, `managers/${String(head).toLowerCase().replace(/[^a-z0-9]/g, '_')}`)); if (!ms.exists()) head = ''; }
       }
       let adminAmt = amt(pct.admin), headAmt = amt(pct.branchHead);
@@ -3690,9 +3690,9 @@
     }
     async function resolveBranchHead(branchId) {
       let head = '';
-      if (branchId) {
-        const bs = await get(ref(db, `branches/${branchId}`));
-        if (bs.exists() && !bs.val().isMain) head = bs.val().headManagerUsername || '';
+      {
+        const bs = await get(ref(db, `branches/${branchId || MAIN_BRANCH_ID}`));
+        if (bs.exists()) head = bs.val().headManagerUsername || '';
         if (head) { const ms = await get(ref(db, `managers/${String(head).toLowerCase().replace(/[^a-z0-9]/g, '_')}`)); if (!ms.exists()) head = ''; }
       }
       return head;
@@ -4013,7 +4013,7 @@
         const mgr = ms.val();
         const bs = await get(ref(db, 'branches'));
         if (bs.exists()) {
-          const heads = Object.entries(bs.val()).filter(([id, b]) => !b.isMain && String(b.headManagerUsername || '').toLowerCase() === String(mgr.username || '').toLowerCase());
+          const heads = Object.entries(bs.val()).filter(([id, b]) => String(b.headManagerUsername || '').toLowerCase() === String(mgr.username || '').toLowerCase());
           heads.forEach(([id, b]) => roles.push({ id: 'branchhead', label: `Branch Head – ${b.name || id}` }));
         }
       }
@@ -4095,7 +4095,7 @@
         const acts = [];
         if (mgr) {
                     
-          Object.values(branches).filter(b => !b.isMain && String(b.headManagerUsername || '').toLowerCase() === String(mgr.username || '').toLowerCase()).forEach(b => roles.push(`<span class="badge badge-credit">Branch Head · ${escH(b.name)}</span>`));
+          Object.values(branches).filter(b => String(b.headManagerUsername || '').toLowerCase() === String(mgr.username || '').toLowerCase()).forEach(b => roles.push(`<span class="badge badge-credit">Branch Head · ${escH(b.name)}</span>`));
           acts.push(mgr.linkedMemberKey ? `<button class="btn-danger" style="padding:4px 8px;font-size:.8rem;border:none;border-radius:4px;cursor:pointer" onclick="removeMemberRole('${k}','manager')">Remove Branch Head</button>` : `<small style="color:#777">Manage in Branches tab</small>`);
         }
         if (staff[k] && staff[k].director) {
@@ -4117,7 +4117,6 @@
       await ensureMembershipNo(match.key);
       if (role === 'branchhead') {
         const branchId = document.getElementById('raBranch').value || MAIN_BRANCH_ID;
-        if (branchId === MAIN_BRANCH_ID) { alert('Choose a branch other than COT MAIN BRANCH. The main branch is run by the Director and System Admin.'); return; }
         if (!confirm(`Make ${m.name} the Branch Head of the selected branch? They will switch to the Branch Head role from their normal member login.`)) return;
         await makeBranchHead(branchId, match.key, m);
       } else {
