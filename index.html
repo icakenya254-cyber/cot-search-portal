@@ -567,6 +567,7 @@
         <button id="tabBtnSettings" class="tab-btn" onclick="switchTab('settingsTab', event)">Settings</button>
         <button id="tabBtnUsers" class="tab-btn" onclick="switchTab('usersTab', event)">Roles &amp; Users</button>
         <button id="tabBtnTransactions" class="tab-btn" onclick="switchTab('transactionsDirectoryTab', event)">Transactions</button>
+        <button id="tabBtnRecycleBin" class="tab-btn" onclick="switchTab('recycleBinTab', event)">Recycle Bin</button>
         <button id="tabBtnDirectorProfile" class="tab-btn" onclick="switchTab('directorProfileTab', event)">My Profile</button>
         <button id="tabBtnDirectorSavings" class="tab-btn" onclick="switchTab('directorSavingsTab', event)">My Savings</button>
         <button id="tabBtnDirectorLoans" class="tab-btn" onclick="switchTab('directorLoansTab', event)">My Loans</button>
@@ -917,7 +918,13 @@
         </div>
       </div>
       <div id="directorStatementsTab" class="tab-content"><h3 style="margin-bottom:12px;">Member / All Members Custom Statements</h3><div class="admin-grid" style="margin-bottom:14px;"><div class="form-group"><label>Member</label><select id="statementMemberSelect"><option value="ALL">All Members</option></select></div><div class="form-group"><label>From Date</label><input type="date" id="statementFromDate"></div><div class="form-group"><label>To Date</label><input type="date" id="statementToDate"></div><button class="btn-submit" onclick="generateCustomStatement()">Generate Statement</button></div><div class="statement-header"><h3 id="customStatementTitle">Statement Preview</h3><div class="btn-action-group"><button onclick="printCustomStatement()">Print</button><button class="btn-submit" style="width:auto;margin:0;" onclick="exportCustomStatementPDF()">Export PDF</button></div></div><div id="customStatementArea"><p class="empty-state">Choose a member or All Members and a date range, then generate.</p></div></div>
-      <div id="transactionsDirectoryTab" class="tab-content"><div class="statement-header"><h3>Organisation Transactions Directory</h3><button class="btn-submit" style="width:auto;margin:0" onclick="loadTransactionsDirectory()">Refresh</button></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><input placeholder="Search date, member, type or ID..." oninput="filterTableRows('transactionsDirectoryBody',this.value)" style="flex:1;min-width:220px;padding:10px"><button class="btn-submit" style="width:auto;margin:0" onclick="openTransactionsStatement()">Print Statement</button></div><table><thead><tr><th>Date</th><th>Member</th><th>Transaction Type</th><th>Amount</th><th>Debit</th><th>Credit</th><th>Total</th></tr></thead><tbody id="transactionsDirectoryBody"></tbody></table></div>
+      <div id="recycleBinTab" class="tab-content">
+        <div class="dir-header"><h3>Recycle Bin</h3><div class="dir-actions"><button class="btn-submit btn-muted" onclick="loadRecycleBin()">Refresh</button><button class="btn-submit" style="background:var(--danger-color)" onclick="emptyRecycleBin()">Empty Recycle Bin</button></div></div>
+        <p style="font-size:.85rem;color:#666;margin:0 0 10px;">Anything deleted in the system is kept here. Restore puts it back exactly where it was; Delete Permanently removes it for good.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><input placeholder="Search deleted items..." oninput="filterTableRows('recycleBinBody',this.value)" style="flex:1;min-width:220px;padding:10px"></div>
+        <div style="overflow-x:auto"><table><thead><tr><th>Deleted On</th><th>Type</th><th>Item</th><th>Deleted By</th><th>Actions</th></tr></thead><tbody id="recycleBinBody"></tbody></table></div>
+      </div>
+      <div id="transactionsDirectoryTab" class="tab-content"><div class="statement-header"><h3>Organisation Transactions Directory</h3><button class="btn-submit" style="width:auto;margin:0" onclick="loadTransactionsDirectory()">Refresh</button></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><input placeholder="Search date, member, type or ID..." oninput="filterTableRows('transactionsDirectoryBody',this.value)" style="flex:1;min-width:220px;padding:10px"><button class="btn-submit" style="width:auto;margin:0" onclick="openTransactionsStatement()">Print Statement</button></div><table><thead><tr><th>Date</th><th>Member</th><th>Transaction Type</th><th>Amount</th><th>Debit</th><th>Credit</th><th>Total</th><th>Action</th></tr></thead><tbody id="transactionsDirectoryBody"></tbody></table></div>
       <div id="directorProfileTab" class="tab-content"><div class="statement-section"><h3>My Profile</h3><div id="staffOwnProfileDirector" class="stats-grid"></div></div></div>
       <div id="directorSavingsTab" class="tab-content"><div class="statement-section"><div class="statement-header"><h3>My Savings & Transactions</h3><input placeholder="Filter transactions..." oninput="filterTableRows('staffOwnSavingsDirectorBody',this.value)"></div><table><thead><tr><th>Date</th><th>Transaction</th><th>Debit</th><th>Credit</th><th>Total</th></tr></thead><tbody id="staffOwnSavingsDirectorBody"></tbody></table></div></div>
       <div id="directorLoansTab" class="tab-content"><div class="statement-section"><div class="statement-header"><h3>My Loans & Repayments</h3><input placeholder="Filter loan history..." oninput="filterTableRows('staffOwnLoansDirectorBody',this.value)"></div><p id="staffOwnLoanBalanceDirector">Outstanding: KES 0.00</p><table><thead><tr><th>Date</th><th>Transaction</th><th>Amount</th><th>Balance</th></tr></thead><tbody id="staffOwnLoansDirectorBody"></tbody></table></div></div>
@@ -1827,6 +1834,7 @@
     };
 
     function setupPanelForRole() {
+      if (userRole === 'admin') setTimeout(() => loadOrganisationSettings(), 800);
       setTimeout(refreshBadges,500);
       document.getElementById("memberLoginSection").style.display = "none";
       document.getElementById("portalContent").style.display = "none";
@@ -1836,7 +1844,7 @@
       if (userRole === 'admin' || userRole === 'director') {
         document.getElementById("adminPanel").style.display = "block";document.getElementById("managerPortalContent").style.display = "none";
         const director=userRole==='director';{const ab=document.getElementById("adminAddMemberBtn");if(ab)ab.style.display=director?"":"none";}document.getElementById("panelRoleTitle").innerText=director?"Director Portal":"Admin Control Panel";
-        ["tabBtnLoans","tabBtnSettings","tabBtnUsers"].forEach(id=>document.getElementById(id).style.display=director?"none":"");
+        ["tabBtnLoans","tabBtnSettings","tabBtnUsers","tabBtnRecycleBin"].forEach(id=>document.getElementById(id).style.display=director?"none":"");
         ["tabBtnTransactions","tabBtnDirectorProfile","tabBtnDirectorSavings","tabBtnDirectorLoans"].forEach(id=>document.getElementById(id).style.display=director?"":"none");
         document.querySelectorAll("#adminPanel .tab-btn").forEach(b=>b.classList.remove("active"));
         document.querySelectorAll("#adminPanel .tab-content").forEach(c=>c.classList.remove("active"));
@@ -2449,6 +2457,7 @@
 
         window.deleteManagerAccount = async function(key) {
       if (confirm("Are you sure you want to remove this manager account?")) {
+        { const _s = await get(ref(db, `managers/${key}`)); if (_s.exists()) await moveToRecycleBin({ type: 'Staff record', title: `${_s.val().name || key} (${_s.val().username || key})`, restore: { kind: 'path', path: `managers/${key}`, data: _s.val() } }); }
         await remove(ref(db, `managers/${key}`));
         alert("Manager account removed.");
         fetchAllManagers();
@@ -2633,12 +2642,30 @@
       setVal('withdrawalDaySetting',organisationSettings.withdrawalDay??28);setVal('withdrawalStartSetting',organisationSettings.withdrawalStartDate);setVal('withdrawalEndSetting',organisationSettings.withdrawalEndDate);if(organisationSettings.withdrawalStartDate&&organisationSettings.withdrawalEndDate&&!organisationSettings.activeWithdrawalPeriodId){await createWithdrawalPeriod(organisationSettings.withdrawalStartDate,organisationSettings.withdrawalEndDate);await set(ref(db,'organisationSettings'),organisationSettings);}organisationSettings.stamp=buildEditableStampData();renderStampPreview();checkWithdrawalWindow();
     }
     ['organisationNameSetting','organisationAddressSetting','organisationContactSetting','stampHeaderSetting','stampApprovalSetting','stampPeriodSetting','stampFooterSetting'].forEach(id=>{document.addEventListener('input',e=>{if(e.target?.id===id){const map={organisationNameSetting:'name',organisationAddressSetting:'address',organisationContactSetting:'contact',stampHeaderSetting:'stampHeader',stampApprovalSetting:'stampApproval',stampPeriodSetting:'stampPeriod',stampFooterSetting:'stampFooter'};organisationSettings[map[id]]=e.target.value;renderStampPreview();}});});
+    function periodNameFromDate(iso) {
+      const d = new Date(String(iso || '').slice(0, 10) + 'T00:00:00');
+      if (isNaN(d)) return String(iso || '');
+      return `${d.toLocaleString('en-GB', { month: 'long' })} ${d.getDate()}, ${d.getFullYear()}`;
+    }
+    async function renameAllWithdrawalPeriods() {
+      const [pS, bS, wS] = await Promise.all([get(ref(db, 'withdrawalPeriods')), get(ref(db, 'branches')), get(ref(db, 'withdrawals'))]);
+      const u = {}, names = {};
+      Object.entries(pS.exists() ? pS.val() : {}).forEach(([id, p]) => { if (!p.openDate) return; const n = periodNameFromDate(p.openDate); names[id] = n; if (p.name !== n) u[`withdrawalPeriods/${id}/name`] = n; });
+      Object.entries(bS.exists() ? bS.val() : {}).forEach(([id, b]) => {
+        if (b.activeWithdrawalPeriodId && names[b.activeWithdrawalPeriodId]) u[`branches/${id}/activeWithdrawalPeriodName`] = names[b.activeWithdrawalPeriodId];
+        if (b.pendingWindow && b.pendingWindow.periodId && names[b.pendingWindow.periodId]) u[`branches/${id}/pendingWindow/name`] = names[b.pendingWindow.periodId];
+      });
+      Object.entries(wS.exists() ? wS.val() : {}).forEach(([id, w]) => { const n = names[w.withdrawalPeriodId]; if (n && w.withdrawalPeriodName !== n) u[`withdrawals/${id}/withdrawalPeriodName`] = n; });
+      if (organisationSettings.activeWithdrawalPeriodId && names[organisationSettings.activeWithdrawalPeriodId]) { u['organisationSettings/activeWithdrawalPeriodName'] = names[organisationSettings.activeWithdrawalPeriodId]; organisationSettings.activeWithdrawalPeriodName = names[organisationSettings.activeWithdrawalPeriodId]; }
+      u['organisationSettings/periodNamesByDate'] = true;
+      await update(ref(db), u); organisationSettings.periodNamesByDate = true;
+    }
     async function createWithdrawalPeriod(open,close){
       if(!open||!close)return null;
       const periodsSnap=await get(ref(db,'withdrawalPeriods')),periods=periodsSnap.exists()?periodsSnap.val():{};
       const monthKey=close.slice(0,7),sequence=Object.values(periods).filter(p=>String(p.closeDate||'').slice(0,7)===monthKey).length+1;
       const d=new Date(close+'T00:00:00'),day=d.getDate(),suffix=(day%10===1&&day!==11)?'st':(day%10===2&&day!==12)?'nd':(day%10===3&&day!==13)?'rd':'th';
-      const month=d.toLocaleString('en-GB',{month:'long'}),name=`${month} ${sequence}, ${d.getFullYear()}`,id=`period_${Date.now()}`;
+      const name=periodNameFromDate(open),id=`period_${Date.now()}`;
       const record={name,monthKey,sequence,openDate:open,closeDate:close,createdAt:getNowISOString(),status:'Scheduled'};
       await set(ref(db,`withdrawalPeriods/${id}`),record);
       organisationSettings.activeWithdrawalPeriodId=id;organisationSettings.activeWithdrawalPeriodName=name;
@@ -2719,7 +2746,7 @@
       applyOrgBranding();
       alert('Organization details saved. The login page now shows the updated name and logo.');
     };
-    { const _loadOrg = loadOrganisationSettings; loadOrganisationSettings = async function () { await _loadOrg(); fillOrgProfileForm(); try { localStorage.setItem('orgBrand', JSON.stringify({ name: organisationSettings.name || '', tagline: organisationSettings.tagline || '', logo: organisationSettings.logo || '' })); } catch (e) {} applyOrgBranding(); }; }
+    { const _loadOrg = loadOrganisationSettings; loadOrganisationSettings = async function () { await _loadOrg(); if (userRole === 'admin' && !organisationSettings.periodNamesByDate) { try { await renameAllWithdrawalPeriods(); } catch (e) { console.warn('Period rename failed', e); } } fillOrgProfileForm(); try { localStorage.setItem('orgBrand', JSON.stringify({ name: organisationSettings.name || '', tagline: organisationSettings.tagline || '', logo: organisationSettings.logo || '' })); } catch (e) {} applyOrgBranding(); }; }
     try { const _b = JSON.parse(localStorage.getItem('orgBrand') || 'null'); if (_b) applyOrgBranding(_b); } catch (e) {}
     window.saveOrganisationSettings = async function() {
       const val=id=>document.getElementById(id)?.value?.trim()||'';
@@ -2843,14 +2870,88 @@
       const lb=document.getElementById(loansId);if(lb)lb.innerHTML=loans.length?loans.slice().reverse().map(t=>`<tr><td>${t.date||''}</td><td>${t.desc||''}</td><td>${t.debit??t.credit??0}</td><td>${t.balance??''}</td></tr>`).join(''):'<tr><td colspan="4" class="empty-state">No linked loan history.</td></tr>';
       const bal=document.getElementById(balanceId);if(bal)bal.innerText=`Outstanding: KES ${Number(staffOwnMemberRecord?.loanBalance||0).toLocaleString()}`;
     }
+    const binNum = v => (v === '-' || v === '' || v == null) ? 0 : (Number(v) || 0);
+    const binRound = v => Math.round(Number(v) * 100) / 100;
+    async function moveToRecycleBin(entry) {
+      const id = `${Date.now()}_${Math.floor(Math.random() * 100000)}`;
+      await set(ref(db, `recycleBin/${id}`), { ...entry, deletedAt: getNowISOString(), deletedBy: currentManagerUsername || userRole || 'admin' });
+      return id;
+    }
+    window.deleteTransactionRow = async function (i) {
+      if (userRole !== 'admin') { alert('Only the System Admin can delete transactions.'); return; }
+      const row = (window.organisationTransactionRows || [])[i]; if (!row || !row.src) return;
+      const src = row.src, label = `${row.type} - ${row.member} (${row.date})`;
+      if (src.kind === 'org') {
+        if (!confirm(`Delete this transaction?\n\n${label}\n\nIt will be moved to the Recycle Bin and can be restored.`)) return;
+        await moveToRecycleBin({ type: 'Transaction', title: label, restore: { kind: 'path', path: `organisationTransactions/${src.id}`, data: src.t } });
+        await remove(ref(db, `organisationTransactions/${src.id}`));
+      } else {
+        const mref = ref(db, `members/${src.key}`), snap = await get(mref);
+        if (!snap.exists()) { alert('Member record not found. Refresh and try again.'); return; }
+        const m = snap.val(), arr = Array.isArray(m.transactions) ? m.transactions.slice() : Object.values(m.transactions || {});
+        const same = (a, b) => a && b && String(a.date) === String(b.date) && String(a.desc) === String(b.desc) && String(a.debit) === String(b.debit) && String(a.credit) === String(b.credit) && String(a.balance) === String(b.balance);
+        let idx = same(arr[src.index], src.t) ? src.index : arr.findIndex(x => same(x, src.t));
+        if (idx < 0) { alert('This transaction has changed. Refresh the list and try again.'); return; }
+        const t = arr[idx], delta = binRound(binNum(t.credit) - binNum(t.debit));
+        if (!confirm(`Delete this transaction?\n\n${label}\nAmount: KES ${Math.abs(delta).toLocaleString()} ${delta >= 0 ? 'credit' : 'debit'}\n\nThe member's savings balance will be adjusted by ${delta >= 0 ? '-' : '+'}KES ${Math.abs(delta).toLocaleString()} and the entry will be moved to the Recycle Bin, where it can be restored.`)) return;
+        await moveToRecycleBin({ type: 'Transaction', title: label, restore: { kind: 'member', memberKey: src.key, index: idx, tx: t, delta } });
+        arr.splice(idx, 1);
+        for (let j = idx; j < arr.length; j++) arr[j] = { ...arr[j], balance: binRound(binNum(arr[j].balance) - delta) };
+        await update(mref, { transactions: arr, savingsTotal: binRound(binNum(m.savingsTotal) - delta) });
+      }
+      logAction(`Transaction deleted: ${label}`, { branchId: '__admin', type: 'TRANSACTION' });
+      alert('Transaction moved to the Recycle Bin.');
+      loadTransactionsDirectory();
+    };
+    let recycleBinCache = [];
+    window.loadRecycleBin = async function () {
+      if (userRole !== 'admin') return;
+      const s = await get(ref(db, 'recycleBin'));
+      recycleBinCache = Object.entries(s.exists() ? s.val() : {}).map(([id, r]) => ({ id, ...r })).sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)));
+      const body = document.getElementById('recycleBinBody'); if (!body) return;
+      body.innerHTML = recycleBinCache.length ? recycleBinCache.map(r => `<tr><td>${esc(String(r.deletedAt || '').replace('T', ' ').slice(0, 16))}</td><td>${esc(r.type || '')}</td><td>${esc(r.title || '')}</td><td>${esc(r.deletedBy || '')}</td><td><div class="btn-action-group"><button class="btn-submit" style="width:auto;margin:0;padding:6px 12px" onclick="restoreBinItem('${r.id}')">Restore</button><button class="btn-danger" onclick="purgeBinItem('${r.id}')">Delete Permanently</button></div></td></tr>`).join('') : '<tr><td colspan="5" class="empty-state">The Recycle Bin is empty.</td></tr>';
+    };
+    window.restoreBinItem = async function (id) {
+      if (userRole !== 'admin') return;
+      const sn = await get(ref(db, `recycleBin/${id}`)); if (!sn.exists()) { alert('Item not found.'); loadRecycleBin(); return; }
+      const r = sn.val(), rs = r.restore || {};
+      if (rs.kind === 'member') {
+        const mref = ref(db, `members/${rs.memberKey}`), ms = await get(mref);
+        if (!ms.exists()) { alert('The member this transaction belonged to no longer exists, so it cannot be restored.'); return; }
+        const m = ms.val(), arr = Array.isArray(m.transactions) ? m.transactions.slice() : Object.values(m.transactions || {});
+        const idx = Math.min(Number(rs.index) || 0, arr.length), delta = binNum(rs.delta);
+        const tx = { ...rs.tx, balance: idx > 0 ? binRound(binNum(arr[idx - 1].balance) + delta) : binNum(rs.tx.balance) };
+        for (let j = idx; j < arr.length; j++) arr[j] = { ...arr[j], balance: binRound(binNum(arr[j].balance) + delta) };
+        arr.splice(idx, 0, tx);
+        await update(mref, { transactions: arr, savingsTotal: binRound(binNum(m.savingsTotal) + delta) });
+      } else if (rs.kind === 'path' && rs.path) {
+        const ex = await get(ref(db, rs.path));
+        if (ex.exists() && !confirm('An item already exists at the original location. Restoring will overwrite it. Continue?')) return;
+        await set(ref(db, rs.path), rs.data);
+      } else { alert('This item cannot be restored automatically.'); return; }
+      await remove(ref(db, `recycleBin/${id}`));
+      logAction(`Restored from Recycle Bin: ${r.title || r.type}`, { branchId: '__admin', type: 'RESTORE' });
+      alert('Item restored.'); loadRecycleBin();
+    };
+    window.purgeBinItem = async function (id) {
+      if (userRole !== 'admin') return;
+      if (!confirm('Permanently delete this item? This cannot be undone.')) return;
+      await remove(ref(db, `recycleBin/${id}`)); loadRecycleBin();
+    };
+    window.emptyRecycleBin = async function () {
+      if (userRole !== 'admin') return;
+      if (!recycleBinCache.length) { alert('The Recycle Bin is already empty.'); return; }
+      if (!confirm(`Permanently delete all ${recycleBinCache.length} item(s) in the Recycle Bin? This cannot be undone.`)) return;
+      await remove(ref(db, 'recycleBin')); loadRecycleBin();
+    };
     window.loadTransactionsDirectory=async function(){
       const [memberSnap,orgSnap,withdrawSnap]=await Promise.all([get(child(ref(db),'members')),get(child(ref(db),'organisationTransactions')),get(child(ref(db),'withdrawals'))]);
       const members=memberSnap.exists()?memberSnap.val():{},rows=[];let running=0;
-      Object.entries(members).forEach(([key,m])=>(m.transactions||[]).forEach(t=>{const debit=Number(t.debit==='-'?0:t.debit||0),credit=Number(t.credit==='-'?0:t.credit||0);rows.push({date:t.date||'',member:m.name||'',id:m.nationalId||key,type:t.desc||'Transaction',amount:debit||credit,debit,credit,total:Number(t.balance||0)});}));
-      if(orgSnap.exists())Object.values(orgSnap.val()).forEach(t=>rows.push({date:t.date||'',member:t.memberName||'',id:t.nationalId||'',type:t.transactionType||'Organisation Transaction',amount:Number(t.amount||0),debit:Number(t.debit||0),credit:Number(t.credit||0),total:Number(t.total||t.amount||0)}));
+      Object.entries(members).forEach(([key,m])=>(Array.isArray(m.transactions)?m.transactions:Object.values(m.transactions||{})).forEach((t,ti)=>{const debit=Number(t.debit==='-'?0:t.debit||0),credit=Number(t.credit==='-'?0:t.credit||0);rows.push({date:t.date||'',member:m.name||'',id:m.nationalId||key,type:t.desc||'Transaction',amount:debit||credit,debit,credit,total:Number(t.balance||0),src:{kind:'member',key,index:ti,t}});}));
+      if(orgSnap.exists())Object.entries(orgSnap.val()).forEach(([oid,t])=>rows.push({src:{kind:'org',id:oid,t},date:t.date||'',member:t.memberName||'',id:t.nationalId||'',type:t.transactionType||'Organisation Transaction',amount:Number(t.amount||0),debit:Number(t.debit||0),credit:Number(t.credit||0),total:Number(t.total||t.amount||0)}));
       if(withdrawSnap.exists())Object.values(withdrawSnap.val()).filter(w=>w.status==='Approved').forEach(w=>{if(Number(w.transactionFee||0)>0)rows.push({date:w.approvedAt||w.date||'',member:w.name||'',id:w.nationalId||'',type:'Withdrawal Transaction Fee',amount:Number(w.transactionFee),debit:0,credit:Number(w.transactionFee),total:0});if(Number(w.registrationFee||0)>0)rows.push({date:w.approvedAt||w.date||'',member:w.name||'',id:w.nationalId||'',type:'Withdrawal Registration Fee',amount:Number(w.registrationFee),debit:0,credit:Number(w.registrationFee),total:0});if(Number(w.interest||w.loanInterest||0)>0)rows.push({date:w.approvedAt||w.date||'',member:w.name||'',id:w.nationalId||'',type:'Withdrawal Interest',amount:Number(w.interest||w.loanInterest),debit:0,credit:Number(w.interest||w.loanInterest),total:0});});
       rows.sort((a,b)=>new Date(a.date)-new Date(b.date));rows.forEach(r=>{running+=Number(r.credit||0)-Number(r.debit||0);r.total=running;});rows.sort((a,b)=>new Date(b.date)-new Date(a.date));window.organisationTransactionRows=rows;
-      const body=document.getElementById('transactionsDirectoryBody');if(body)body.innerHTML=rows.length?rows.map(r=>`<tr><td>${r.date}</td><td>${r.member} (${r.id})</td><td>${r.type}</td><td>KES ${r.amount.toLocaleString()}</td><td>KES ${r.debit.toLocaleString()}</td><td>KES ${r.credit.toLocaleString()}</td><td>KES ${r.total.toLocaleString()}</td></tr>`).join(''):'<tr><td colspan="7" class="empty-state">No transactions found.</td></tr>';
+      const body=document.getElementById('transactionsDirectoryBody');if(body)body.innerHTML=rows.length?rows.map(r=>`<tr><td>${r.date}</td><td>${r.member} (${r.id})</td><td>${r.type}</td><td>KES ${r.amount.toLocaleString()}</td><td>KES ${r.debit.toLocaleString()}</td><td>KES ${r.credit.toLocaleString()}</td><td>KES ${r.total.toLocaleString()}</td><td>${r.src&&userRole==='admin'?`<button class="btn-danger" onclick="deleteTransactionRow(${rows.indexOf(r)})">Delete</button>`:''}</td></tr>`).join(''):'<tr><td colspan="7" class="empty-state">No transactions found.</td></tr>';
     };
     window.exportTransactionsDirectoryPDF=function(){
       const rows=window.organisationTransactionRows||[];
@@ -3075,7 +3176,7 @@
       if(!open||!close||close<open){alert('Select a valid opening and closing date.');return;}
       const pS=await get(ref(db,'withdrawalPeriods')),periods=pS.exists()?pS.val():{},monthKey=close.slice(0,7);
       const sequence=Object.values(periods).filter(p=>(p.branchId||'')===currentBranchId&&String(p.closeDate||'').slice(0,7)===monthKey).length+1;
-      const d=new Date(close+'T00:00:00'),name=`${d.toLocaleString('en-GB',{month:'long'})} ${sequence}, ${d.getFullYear()}`,id=`period_${Date.now()}`;
+      const name=periodNameFromDate(open),id=`period_${Date.now()}`;
       await set(ref(db,`withdrawalPeriods/${id}`),{name,monthKey,sequence,openDate:open,closeDate:close,createdAt:getNowISOString(),status:'Awaiting Director Approval',windowApproved:false,branchId:currentBranchId});
       const pend={periodId:id,name,start:open,end:close,requestedAt:getNowISOString(),requestedBy:currentManagerUsername};
       await update(ref(db,`branches/${currentBranchId}`),{pendingWindow:pend});currentBranchRecord={...currentBranchRecord,pendingWindow:pend};
@@ -3328,7 +3429,7 @@
       if(!confirm('Remove this manager account?'))return;
       const s=await get(ref(db,`managers/${key}`));
       if(s.exists()&&String(branchView.branch.headManagerUsername||'').toLowerCase()===String(s.val().username).toLowerCase())await update(ref(db,`branches/${branchView.id}`),{headManagerUsername:''});
-      await remove(ref(db,`managers/${key}`));openBranch(branchView.id);
+      if(s.exists())await moveToRecycleBin({type:'Staff record',title:`${s.val().name||key} (${s.val().username||key})`,restore:{kind:'path',path:`managers/${key}`,data:s.val()}});await remove(ref(db,`managers/${key}`));openBranch(branchView.id);
     };
 
     const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -3569,6 +3670,7 @@
       if (tabId === 'settingsTab') loadOrganisationSettings();
       if (tabId === 'withdrawalsTab') { fetchPendingWithdrawals(); fetchManagerApprovedWithdrawals(); loadOrganisationSettings(); }
       if (tabId === 'transactionsDirectoryTab') loadTransactionsDirectory();
+      if (tabId === 'recycleBinTab') loadRecycleBin();
       if (['directorProfileTab','directorSavingsTab','directorLoansTab'].includes(tabId)) loadStaffOwnLedger('director');
     };
 
