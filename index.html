@@ -3986,7 +3986,7 @@
         if (!w || w.status !== 'Approved') { await update(ref(db, `commissionRequests/${id}`), { status: 'Void', voidedAt: getNowISOString() }); return false; }
       }
       const win = await getCommissionWindow(r.branchId);
-      if (!win.open) { if (!silent) alert('There is no open withdrawal period for this branch. Accept commission before the period closes so it is included in that period.'); return false; }
+      /* Commissions now credit immediately, so an open withdrawal period is no longer required to accept an older pending request. */
       const tail = r.label ? ` - ${r.label}` : '', what = r.kind === 'REG' ? 'registration fee' : 'withdrawal transaction fees', type = r.kind === 'REG' ? 'MEMBER_REGISTRATION' : 'WITHDRAWAL_COMMISSION';
       await creditPoolCommission('director', r.directorAmount, type, `Director commission on ${what} (KES ${Number(r.base).toLocaleString()})${tail}`);
       if (r.headAmount > 0 && r.headUsername) await creditManagerCommission(r.headUsername, r.headAmount, type, `Branch Head commission on ${what} (KES ${Number(r.base).toLocaleString()})${tail}`);
@@ -4007,7 +4007,7 @@
       const pend = commissionRequestCache.filter(r => r.status === 'Pending');
       if (!pend.length) { alert('No pending requests.'); return; }
       let ok = 0; for (const r of pend) { if (await window.acceptCommissionRequest(r.id, true)) ok++; }
-      alert(`${ok} of ${pend.length} request(s) accepted.` + (ok < pend.length ? ' The rest have no open withdrawal period or were voided.' : ''));
+      alert(`${ok} of ${pend.length} request(s) accepted.` + (ok < pend.length ? ' The rest were voided because their withdrawal is no longer approved (for example reversed or cancelled).' : ''));
       loadCommissionRequests(); loadAllCommissions();
     };
     async function voidCommissionRequests(sourceId) {
@@ -5129,6 +5129,58 @@
       if(want.some((b,i)=>b!==btns[i]))want.forEach(b=>box.appendChild(b));
     });
     apply();setInterval(apply,1000);
+    })();
+
+    // ===== COMMISSIONS HELD IN MEMBER'S COMMISSION TAB, REDEEMABLE ANY TIME (add-on) =====
+    (()=>{
+    const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+    const kes=n=>'KES '+Number(n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+    const r2=n=>Math.round(n*100)/100;
+    const base=creditMemberSavings;
+    // Approved commissions are posted to the member's commission directory instead of straight into savings.
+    creditMemberSavings=async function(key,amount,title,note){
+      if(!/^Commission (earned|reversal)$/.test(String(title))||!key)return base(key,amount,title,note);
+      amount=r2(Number(amount));if(!amount)return false;
+      const snap=await get(ref(db,'members/'+key));if(!snap.exists())return false;
+      await runTransaction(ref(db,'commissionBalance/'+key),c=>r2((Number(c)||0)+amount));
+      await set(ref(db,`commissionLedger/${key}/${Date.now()}_${Math.floor(Math.random()*1e5)}`),{date:getTodayFormatted(),createdAt:getNowISOString(),type:amount<0?'Reversal':'Earned',amount,description:note||title});
+      return true;
+    };
+    const panel=document.createElement('div');panel.id='myCommTab';panel.className='tab-content';$('memberLoansTab').after(panel);
+    $('memberTabsContainer').insertAdjacentHTML('beforeend','<button class="tab-btn" id="tabBtnMyComm" style="display:none" onclick="switchMemberTab(\'myCommTab\', event)">My Commissions</button>');
+    let seen=null;
+    setInterval(async()=>{const k=currentLoggedInMemberKey;if(!k){seen=null;$('tabBtnMyComm').style.display='none';return;}
+      if(seen===k&&$('tabBtnMyComm').style.display==='')return;seen=k;try{$('tabBtnMyComm').style.display=(await get(ref(db,'commissionBalance/'+k))).exists()?'':'none';}catch(e){}},1500);
+    async function render(){
+      const k=currentLoggedInMemberKey;if(!k)return;
+      let bal=0,rows=[];
+      try{const [b,l]=await Promise.all([get(ref(db,'commissionBalance/'+k)),get(ref(db,'commissionLedger/'+k))]);bal=Number(b.val()||0);rows=Object.entries(l.val()||{}).map(([id,r])=>({id,...r}));}
+      catch(e){panel.innerHTML='<p>Could not load commissions: '+esc(e.message)+'. Allow read/write on commissionBalance and commissionLedger in your Firebase rules.</p>';return;}
+      rows.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+      const heads=['Date','Type','Description','Amount'];
+      panel.innerHTML=`<div class="statement-section"><div class="statement-header"><h2>My Commissions</h2></div>
+      <p>Available commission balance: <b>${kes(bal)}</b></p>
+      <div style="max-width:380px;margin:10px 0"><label>Amount to redeem to savings (KES)</label><input class="cm-a" type="number" min="1" step="any" max="${Math.max(bal,0)}" value="${Math.max(bal,0)||''}" style="width:100%;padding:8px"><button class="btn-submit cm-go" style="margin-top:8px" ${bal>0?'':'disabled'}>Redeem to Savings</button></div>
+      <div style="overflow-x:auto"><table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr><tr>${heads.map(()=>'<th><input class="cm-f" placeholder="Filter" style="width:100%;min-width:70px;padding:6px"></th>').join('')}</tr></thead>
+      <tbody>${rows.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.type)}</td><td>${esc(r.description)}</td><td>${kes(r.amount)}</td></tr>`).join('')||'<tr><td colspan="4">No commissions yet.</td></tr>'}</tbody></table></div></div>`;
+      const f=[...panel.querySelectorAll('.cm-f')];
+      f.forEach(i=>i.oninput=()=>panel.querySelectorAll('tbody tr').forEach(tr=>tr.classList.toggle('wd-off',f.some((x,n)=>!(tr.cells[n]?.textContent||'').toLowerCase().includes(x.value.toLowerCase())))));
+      panel.querySelector('.cm-go').onclick=async ev=>{
+        const amt=r2(Number(panel.querySelector('.cm-a').value));
+        if(!(amt>0)||amt>bal){alert('Enter an amount up to your available commission balance.');return;}
+        if(!confirm(`Redeem ${kes(amt)} to your savings account?`))return;
+        ev.target.disabled=true;
+        try{
+          const tx=await runTransaction(ref(db,'commissionBalance/'+k),c=>(Number(c)||0)>=amt?r2((Number(c)||0)-amt):undefined);
+          if(!tx.committed){alert('Your balance has changed. Please try again.');await render();return;}
+          const ok=await base(k,amt,'Commission redeemed to savings','Redeemed from commission balance');
+          if(!ok){await runTransaction(ref(db,'commissionBalance/'+k),c=>r2((Number(c)||0)+amt));alert('Could not credit your savings. Nothing was deducted.');await render();return;}
+          await set(ref(db,`commissionLedger/${k}/${Date.now()}_r`),{date:getTodayFormatted(),createdAt:getNowISOString(),type:'Redeemed',amount:-amt,description:'Redeemed to savings account'});
+          alert(`${kes(amt)} has been added to your savings.`);await render();
+        }catch(e){alert('Redeem failed: '+e.message);ev.target.disabled=false;}
+      };
+    }
+    const o=window.switchMemberTab;window.switchMemberTab=(id,e)=>{o(id,e);if(id==='myCommTab')render();};
     })();
 </script>
 </body>
