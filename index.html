@@ -5117,6 +5117,19 @@
     window.logoutAll=function(){base();wipe();setTimeout(wipe,150);};
     window.addEventListener('pageshow',e=>{if(e.persisted||!userRole)wipe();});
     })();
+
+    // ===== TAB ORDER FOR ALL PORTALS (add-on) =====
+    (()=>{
+    const order=[/^Dashboard/i,/^(All Members|Members Directory)/i,/^Branches/i,/^(Saving Transactions)/i,/^Transactions/i,/^(Loans|Branch Loans)$/i,/^Loan Approvals/i,/^(Withdrawal Requests|Branch Withdrawals|Withdrawal Directory)/i,/^Fines/i,/^Commissions/i,/^Rates/i,/^Petty Cash/i,/^Custom Statements/i,/^Notifications/i,/^Chat/i,/^Roles/i,/^Recycle/i,/^Cancel/i,/^My Profile/i,/^My Savings/i,/^My Loans/i,/^My Withdrawals/i,/^Settings/i];
+    const rank=b=>{const t=b.textContent.trim().replace(/\s+/g,' ');const i=order.findIndex(r=>r.test(t));return i<0?order.length-1.5:i;};
+    const boxes=()=>['adminTabsContainer','memberTabsContainer'].map(id=>document.getElementById(id)).concat([document.getElementById('tabBtnMgrDashboard')?.parentElement]).filter(Boolean);
+    const apply=()=>boxes().forEach(box=>{
+      const btns=[...box.children].filter(c=>c.tagName==='BUTTON');
+      const want=btns.map((b,i)=>[b,i]).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(x=>x[0]);
+      if(want.some((b,i)=>b!==btns[i]))want.forEach(b=>box.appendChild(b));
+    });
+    apply();setInterval(apply,1000);
+    })();
 </script>
 </body>
 </html>
