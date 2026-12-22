@@ -2053,6 +2053,7 @@
         alert("Member with ID " + nationalId + " not found!");
         return;
       }
+      if (!/repay/i.test(type) && amount > 0.8 * Number(match.data.savingsTotal || 0)) { alert(`A loan cannot be more than 80% of total savings. Maximum for this member: KES ${Math.floor(0.8 * Number(match.data.savingsTotal || 0)).toLocaleString()}.`); return; }
 
       const m = match.data;
       if (!m.transactions) m.transactions = [];
@@ -3238,7 +3239,7 @@
       const withdrawers=Object.keys(firstOfMember).length,shareEach=pool.share,paidOut=Math.round(shareEach*withdrawers*100)/100;
       for(const w of p.accepted){
         const topUp=firstOfMember[w.memberKey]===w.id?shareEach:0;
-        const mSnap=await get(ref(db,`members/${w.memberKey}`)),m=mSnap.exists()?mSnap.val():{},tx=Array.isArray(m.transactions)?m.transactions:[];
+        const mSnap=await get(ref(db,`members/${w.memberKey}`)),m=mSnap.exists()?mSnap.val():{},tx=Object.values(m.transactions||{}).filter(Boolean);
         const i=tx.findIndex(t=>t.withdrawalId===w.id&&!t.reversal);
         let totalSaved=Number(w.amount||0);
         if(i>=0){let j=-1;for(let k=i-1;k>=0;k--){if(tx[k].desc==='Savings Withdrawal'){j=k;break;}}
@@ -3942,7 +3943,17 @@
       let adminAmt = amt(pct.admin), headAmt = amt(pct.branchHead);
       if (!head) { adminAmt += headAmt; headAmt = 0; }
       const id = `${Date.now()}_${Math.floor(Math.random() * 100000)}`;
-      await set(ref(db, `commissionRequests/${id}`), { kind, base, sourceId: String(ctx.sourceId || ''), label: ctx.label || '', memberKey: ctx.memberKey || '', branchId: ctx.branchId || '', periodId: ctx.periodId || '', headUsername: head, directorAmount: amt(pct.director), headAmount: headAmt, adminAmount: adminAmt, status: 'Pending', createdAt: getNowISOString() });
+      const r = { kind, base, sourceId: String(ctx.sourceId || ''), label: ctx.label || '', memberKey: ctx.memberKey || '', branchId: ctx.branchId || '', periodId: ctx.periodId || '', headUsername: head, directorAmount: amt(pct.director), headAmount: headAmt, adminAmount: adminAmt, status: 'Pending', createdAt: getNowISOString() };
+      await set(ref(db, `commissionRequests/${id}`), r);
+      // Credit immediately: no separate Director acceptance step.
+      const win = await getCommissionWindow(r.branchId);
+      const tail = r.label ? ` - ${r.label}` : '', what = kind === 'REG' ? 'registration fee' : 'withdrawal transaction fees', type = kind === 'REG' ? 'MEMBER_REGISTRATION' : 'WITHDRAWAL_COMMISSION';
+      await creditPoolCommission('director', r.directorAmount, type, `Director commission on ${what} (KES ${base.toLocaleString()})${tail}`);
+      if (r.headAmount > 0 && r.headUsername) await creditManagerCommission(r.headUsername, r.headAmount, type, `Branch Head commission on ${what} (KES ${base.toLocaleString()})${tail}`);
+      await creditPoolCommission('admin', r.adminAmount, type, `System Admin commission on ${what} (KES ${base.toLocaleString()})${tail}`);
+      const done = { status: 'Accepted', acceptedAt: getNowISOString(), acceptedBy: 'automatic', periodId: r.periodId || win.periodId, periodName: win.name };
+      await update(ref(db, `commissionRequests/${id}`), done);
+      try { await notifyCommissionRecipients(r, id, win); } catch (ne) { console.warn('Commission notice failed', ne); }
     }
     async function getCommissionWindow(branchId) {
       await syncOrgSettings();
@@ -4777,6 +4788,231 @@
       if (tabId === 'mgrChatTab') openChatUI();
       if (tabId === 'mgrProfileTab' || tabId === 'mgrSavingsTab' || tabId === 'mgrLoansTab') loadStaffOwnLedger("manager");
     };
-  </script>
+  
+    // ===== LOAN WORKFLOW, RATES & FEES (add-on) =====
+    (()=>{
+    const DEF={tiers:[[15,.5],[30,.45],[45,.4],[60,.35],[75,.33],[90,.3]]};
+    let S=DEF, L={}, M={};
+    const $=id=>document.getElementById(id), r2=n=>Math.round(n*100)/100;
+    const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+    const money=n=>'KES '+Number(n||0).toLocaleString(undefined,{maximumFractionDigits:2});
+    const day=d=>d.toLocaleDateString('en-CA');
+    const due=(from,n)=>{const d=new Date(from+'T00:00');d.setDate(d.getDate()+n);return day(d);};
+    const rate=(d,t)=>(t.find(x=>d<=x[0])||t[t.length-1])[1];
+    const held=l=>Math.max(1,Math.round((new Date(day(new Date()))-new Date(l.disbursed))/864e5));
+    const owed=l=>{if(l.status!=='Active')return 0;const d=held(l);return Math.max(0,r2(l.amount+Math.max(l.charged||0,l.amount*rate(d,l.tiers)/100*d)-(l.repaid||0)));};
+    const head=()=>userRole==='manager'&&isBranchHead, dir=()=>userRole==='director';
+    const load=async()=>{const [s,l,m]=await Promise.all(['loanSettings','loanRequests','members'].map(p=>get(ref(db,p))));S=s.val()||DEF;L=l.val()||{};M=m.val()||{};};
+    const mine=()=>Object.entries(L).filter(([,l])=>dir()||(head()?l.branchId===currentBranchId:l.memberKey===currentLoggedInMemberKey));
+    const members=()=>Object.entries(M).filter(([,m])=>dir()||(m.branchId||'')===currentBranchId);
+    const pick=v=>{v=v.trim().toLowerCase();return members().find(([,m])=>[m.name,String(m.nationalId),`${m.name} (${m.nationalId})`].some(x=>String(x).toLowerCase()===v));};
+    const search=`<input class="lf-q" list="lfList" placeholder="Search member by name or ID">`;
+    const list=()=>`<datalist id="lfList">${members().map(([,m])=>`<option value="${esc(m.name)} (${esc(m.nationalId)})">`).join('')}</datalist>`;
+    const guard=f=>async(...a)=>{try{await f(...a)}catch(e){alert('Loan action failed: '+e.message)}};
+
+    function appForm(box,self,done){
+      box.innerHTML=`<div class="lf-card"><h3>LOAN APPLICATION FORM</h3>
+      <h4>Step 1: Search &amp; Select Member</h4>${self?`<p>${esc(currentLoggedInMemberData?.name)} (${esc(currentLoggedInMemberData?.nationalId)})</p>`:search+list()}
+      <h4>Step 2: Loan Amount Requested</h4><input class="lf-a" type="number" min="1" placeholder="Amount (KES)"><input class="lf-r" type="range" min="0" max="0" step="100" value="0"><small class="lf-cap"></small>
+      <h4>Step 3: Duration / Repayment Term</h4><select class="lf-d">${S.tiers.map(([d])=>`<option value="${d}">${d} days (${r2(d/30)} months)</option>`).join('')}</select>
+      <h4>Calculated Results</h4><div class="lf-out"></div>
+      <label><input type="checkbox" class="lf-ok"> I agree to the Credit Check Authorization, Terms of Service, and Privacy Policy.</label><button class="btn-submit">Submit Application</button></div>`;
+      const q=s=>box.querySelector(s),a=q('.lf-a'),r=q('.lf-r'),d=q('.lf-d');
+      const calc=()=>{const p=+a.value||0,n=+d.value,rt=rate(n,S.tiers),i=r2(p*rt/100*n),t=p+i;
+        q('.lf-out').innerHTML=`Interest Rate: <b>${rt}% per day</b><br>Estimated Interest: <b>${money(i)}</b><br>Total Loan Due: <b>${money(t)}</b><br>Monthly Installment: <b>${money(t/Math.max(1,Math.ceil(n/30)))}</b><br>Due Date: <b>${due(day(new Date()),n)}</b>`;};
+      a.oninput=()=>{r.value=a.value;calc()};r.oninput=()=>{a.value=r.value;calc()};d.onchange=calc;calc();
+      const lim=()=>{const h=self?[currentLoggedInMemberKey]:pick(q('.lf-q').value);return h?Math.floor(.8*Number((M[h[0]]||{}).savingsTotal||0)):0;};
+      const cap=()=>{const c=lim();a.max=r.max=c;if(c&&+a.value>c)a.value=r.value=c;q('.lf-cap').textContent=c>0?`Limit: KES ${c.toLocaleString()} (80% of total savings).`:'Select a member. The loan limit is 80% of total savings.';calc();};
+      if(!self)q('.lf-q').oninput=cap;cap();
+      q('button').onclick=guard(async()=>{
+        const hit=self?[currentLoggedInMemberKey,currentLoggedInMemberData]:pick(q('.lf-q').value), p=+a.value;
+        if(!hit||!(p>0)||!q('.lf-ok').checked){alert('Select a member, enter a loan amount and accept the terms.');return;}
+        const saved=Number((await get(ref(db,'members/'+hit[0]+'/savingsTotal'))).val()||0);
+        if(p>.8*saved){alert(`A loan cannot be more than 80% of total savings (KES ${Math.floor(.8*saved).toLocaleString()}).`);return;}
+        q('button').disabled=true;
+        const id='LN-'+Date.now();
+        await set(ref(db,'loanRequests/'+id),{memberKey:hit[0],name:hit[1].name,nationalId:hit[1].nationalId,branchId:hit[1].branchId||'',amount:p,days:+d.value,tiers:S.tiers,status:'Pending Branch Review',created:day(new Date())});
+        alert('Application '+id+' sent for Branch Head review.');done();
+      });
+    }
+
+    async function post(key,rows){
+      await runTransaction(ref(db,'members/'+key),m=>{if(!m)return m;m.transactions=m.transactions||[];
+        rows.forEach(([desc,amt,isPay])=>{m.loanBalance=Math.max(0,r2((m.loanBalance||0)+(isPay?-amt:amt)));m.transactions.push({date:day(new Date()),desc,debit:isPay?'-':amt,credit:isPay?amt:'-',balance:m.loanBalance});});return m;});
+    }
+    async function move(id,from,to,extra){
+      const res=await runTransaction(ref(db,`loanRequests/${id}/status`),s=>s===null?s:s===from?to:undefined);
+      if(!res.committed||res.snapshot.val()!==to){alert('This request was already processed.');return false;}
+      await update(ref(db,'loanRequests/'+id),extra);return true;
+    }
+    async function act(id,what){
+      const l=L[id];
+      if(what==='ok'&&head())await move(id,'Pending Branch Review','Pending Director Acceptance',{approved:day(new Date())});
+      if(what==='no'&&head()){const note=prompt('Reason for rejection (optional)');if(note===null)return;await move(id,'Pending Branch Review','Rejected',{note});}
+      if(what==='accept'&&dir()&&confirm(`Activate ${id} for ${l.name}?`)&&await move(id,'Pending Director Acceptance','Active',{disbursed:day(new Date()),repaid:0,charged:0}))await post(l.memberKey,[['Loan Issued',l.amount]]);
+    }
+
+    function table(box){
+      const self=!head()&&!dir();
+      const rows=mine().reverse().map(([id,l])=>{const b=head()&&l.status==='Pending Branch Review'?`<button data-a="ok" data-id="${id}">Approve</button> <button data-a="no" data-id="${id}">Reject</button>`:dir()&&l.status==='Pending Director Acceptance'?`<button data-a="accept" data-id="${id}">Accept</button>`:'';
+        return `<tr><td>${id}</td><td>${esc(l.name)}</td><td>${l.approved||l.disbursed?money(l.amount):'Requested '+money(l.amount)}</td><td>${l.disbursed||'-'}</td><td>${money(l.repaid)}</td><td>${money(owed(l))}</td><td>${esc(l.status)}${l.note?'<br><small>'+esc(l.note)+'</small>':''} ${b}</td></tr>`;}).join('');
+      const act_=mine().map(x=>x[1]).filter(l=>l.disbursed);
+      box.innerHTML=`<p>Total disbursed: <b>${money(act_.reduce((n,l)=>n+l.amount,0))}</b>. Outstanding: <b>${money(act_.reduce((n,l)=>n+owed(l),0))}</b></p>${self?'':'<button class="btn-submit lf-new">+ New Loan</button>'}
+      <div style="overflow-x:auto"><table><thead><tr>${['Loan ID','Member Name','Approved Amount','Disbursed Date','Amount Repaid','Outstanding Balance','Status'].map(h=>`<th>${h}</th>`).join('')}</tr><tr>${'<th><input class="lf-f" placeholder="Filter"></th>'.repeat(7)}</tr></thead><tbody>${rows||'<tr><td colspan="7">No loans yet.</td></tr>'}</tbody></table></div>`;
+      const f=[...box.querySelectorAll('.lf-f')];
+      f.forEach(i=>i.oninput=()=>box.querySelectorAll('tbody tr').forEach(tr=>tr.hidden=f.some((x,n)=>!(tr.cells[n]?.textContent||'').toLowerCase().includes(x.value.toLowerCase()))));
+    }
+
+    function repay(box){
+      box.innerHTML=`<button class="btn-submit">+ New Repayment</button><div class="lf-pay" hidden>${search}${list()}<div class="lf-res"></div></div><h4>Repayment log</h4><div style="overflow-x:auto"><table><tbody>${mine().flatMap(([id,l])=>Object.values(l.log||{}).map(p=>`<tr><td>${p.date}</td><td>${id}</td><td>${esc(l.name)}</td><td>${money(p.amount)}</td></tr>`)).join('')||'<tr><td>No repayments yet.</td></tr>'}</tbody></table></div>`;
+      box.querySelector('button').onclick=()=>box.querySelector('.lf-pay').hidden=false;
+      box.querySelector('.lf-q').oninput=e=>{
+        const hit=pick(e.target.value),res=box.querySelector('.lf-res');res.innerHTML='';if(!hit)return;
+        const loans=mine().filter(([,l])=>l.memberKey===hit[0]&&l.status==='Active');
+        if(!loans.length){res.textContent='No active loans for this member.';return;}
+        res.innerHTML=`<table><tr><th></th><th>Loan ID</th><th>Days held</th><th>Daily rate</th><th>Balance today</th></tr>${loans.map(([id,l])=>`<tr><td><input type="radio" name="lfSel" value="${id}"></td><td>${id}</td><td>${held(l)}</td><td>${rate(held(l),l.tiers)}%</td><td>${money(owed(l))}</td></tr>`).join('')}</table><input class="lf-amt" type="number" min="1" step="any" placeholder="Amount paid (KES)"><p class="lf-bal"></p><button class="btn-submit">Submit repayment</button>`;
+        const amt=res.querySelector('.lf-amt'),id=()=>res.querySelector('[name=lfSel]:checked')?.value;
+        res.oninput=()=>res.querySelector('.lf-bal').textContent=id()?'Balance after payment: '+money(Math.max(0,owed(L[id()])-(+amt.value||0))):'';
+        res.querySelector('button').onclick=guard(async ev=>{
+          const i=id(),p=r2(+amt.value);if(!i||!(p>0)||p>owed(L[i])){alert('Select a loan and enter an amount up to its balance (KES).');return;}
+          if(!confirm(`Confirm payment of KES ${p} for ${i}?`))return;ev.target.disabled=true;
+          let add=0;
+          const out=await runTransaction(ref(db,'loanRequests/'+i),l=>{if(!l)return l;if(l.status!=='Active'||p>owed(l))return;
+            const total=r2(owed(l)+(l.repaid||0));add=r2(total-l.amount-(l.charged||0));l.charged=r2(total-l.amount);l.repaid=r2((l.repaid||0)+p);
+            if(l.repaid>=total)l.status='Repaid';l.log={...l.log,[Date.now()]:{date:day(new Date()),amount:p}};return l;});
+          if(!out.committed){alert('The balance changed. Please try again.');return;}
+          await post(hit[0],[...(add>0?[['Loan Interest Charged',add]]:[]),['Loan Repayment',p,true]]);
+          await render(box.closest('.lf-root'));
+        });
+      };
+    }
+
+    const render=guard(async root=>{
+      await load();const self=!root.dataset.staff, tabs=self?['My Loans','New Loan']:['Loans Issued','Loan Repayment'];
+      const t=+root.dataset.tab||0;
+      root.innerHTML=`<div>${tabs.map((n,i)=>`<button class="lf-t${i===t?' on':''}" data-t="${i}">${n}</button>`).join('')}</div><div class="lf-body"></div>`;
+      const body=root.querySelector('.lf-body');
+      const back=()=>{root.dataset.tab=0;render(root)};
+      if(t===0)table(body);else if(self)appForm(body,true,back);else repay(body);
+      root.onclick=guard(async e=>{const b=e.target.closest('button');if(!b)return;
+        if(b.dataset.t){root.dataset.tab=b.dataset.t;await render(root);}
+        else if(b.dataset.a){b.disabled=true;await act(b.dataset.id,b.dataset.a);await render(root);}
+        else if(b.classList.contains('lf-new'))appForm(body,false,back);});
+    });
+
+    const make=(parent,staff)=>{const d=document.createElement('div');d.className='lf-root';if(staff)d.dataset.staff=1;parent.prepend(d);return d;};
+    document.head.insertAdjacentHTML('beforeend','<style>.lf-card{max-width:640px}.lf-card h4{margin:18px 0 6px}.lf-root input:not([type=checkbox]):not([type=radio]),.lf-root select{width:100%;padding:8px;border:1px solid var(--border-color);border-radius:6px}.lf-out{padding:14px;line-height:1.9;border:1px solid var(--border-color);border-radius:8px}.lf-t{padding:8px 14px;border:0;background:none;cursor:pointer}.lf-t.on{border-bottom:3px solid var(--primary-color);font-weight:700}</style>');
+    const memRoot=make($('memberLoansTab'));
+    const oldHistory=[...$('memberLoansTab').children].slice(1);
+    const mgrRoot=make($('mgrBranchLoansTab'),true);
+    const flow=document.createElement('div');flow.id='flowTab';flow.className='tab-content';$('loanTab').after(flow);const dirRoot=make(flow,true);
+    $('tabBtnLoans').insertAdjacentHTML('afterend','<button id="tabBtnFlow" class="tab-btn" style="display:none" onclick="switchTab(\'flowTab\', event)">Loan Approvals</button>');
+    setInterval(()=>{$('tabBtnFlow').style.display=dir()?'':'none';const f=$('mgrBranchLoansTab').querySelector('form');f.style.display=head()?'none':'';mgrRoot.hidden=!head();oldHistory.forEach(x=>x.hidden=memRoot.dataset.tab==='1');},500);
+    const hook=(name,tab,root)=>{const o=window[name];window[name]=(id,e)=>{o(id,e);if(id===tab){root.dataset.tab=0;render(root);}};};
+    hook('switchMemberTab','memberLoansTab',memRoot);hook('switchManagerTab','mgrBranchLoansTab',mgrRoot);hook('switchTab','flowTab',dirRoot);
+
+    $('tabBtnFees').textContent='Rates & Fees';
+    const main=$('feesMainView');main.querySelector('h3').textContent='Rates & Fees';
+    const card=document.createElement('div');card.className='fc-card';main.append(card);
+    const rates=guard(async()=>{await load();
+      card.innerHTML=`<h4>Loan Rates (% charged daily)</h4><p class="fc-note">A loan repaid within a period is charged that period's daily rate. New rates apply to new applications only.</p><table><tr><th>Up to (days)</th><th>Daily rate (%)</th></tr>${S.tiers.map(([d,r])=>`<tr><td><input type="number" min="1" value="${d}"></td><td><input type="number" min="0" step="any" value="${r}"></td></tr>`).join('')}</table><button class="btn-submit">Save Loan Rates</button>`;
+      card.querySelector('button').onclick=guard(async()=>{
+        const tiers=[...card.querySelectorAll('tr')].slice(1).map(tr=>[...tr.querySelectorAll('input')].map(i=>+i.value));
+        if(userRole!=='admin')return;
+        if(tiers.some(([d,r],i)=>!(d>0&&r>=0)||(i&&d<=tiers[i-1][0]))){alert('Days must increase and rates cannot be negative.');return;}
+        await set(ref(db,'loanSettings'),{tiers});alert('Loan rates saved.');});
+    });
+    const sw=window.switchTab;window.switchTab=(id,e)=>{sw(id,e);if(id==='feesCommissionsTab')rates();};
+    })();
+
+    // ===== LATEST-FIRST TABLES + DIRECTOR WITHDRAWAL TABS (add-on) =====
+    (()=>{
+    const stamp=t=>{t=String(t||'').trim();let m;
+      if(m=t.match(/(\d{4})-(\d\d)-(\d\d)(?:[T ,]+(\d\d):(\d\d)(?::(\d\d))?)?/))return new Date(m[1],m[2]-1,m[3],m[4]||0,m[5]||0,m[6]||0).getTime();
+      if(m=t.match(/(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})(?:[ ,]+(\d\d):(\d\d))?/))return new Date(m[3],m[2]-1,m[1],m[4]||0,m[5]||0).getTime();
+      const n=Date.parse(t.replace(/(\d)(st|nd|rd|th)\b/,'$1'));return isNaN(n)?null:n;};
+    function sortTable(tb){
+      const table=tb.closest('table'),rows=[...tb.rows].filter(r=>!r.querySelector('th'));if(rows.length<2)return;
+      const heads=[...(table.querySelector('tr')?.cells||[])].filter(c=>c.tagName==='TH');
+      let col=heads.findIndex(h=>/^(date\b|withdrawal period|period$)/i.test(h.textContent.trim()));
+      if(col<0){if(heads.length||!/^\d{4}-\d\d-\d\d|^\d\d-\d\d-\d{4}/.test(rows[0].cells[0]?.textContent.trim()||''))return;col=0;}
+      const key=r=>stamp(r.cells[col]?.textContent)??-Infinity;
+      const sorted=[...rows].sort((a,b)=>key(b)-key(a)||0);
+      if(sorted.some((r,i)=>r!==rows[i]))sorted.forEach(r=>tb.appendChild(r));
+    }
+    const $=id=>document.getElementById(id), tab=$('withdrawalsTab');
+    const bodies=['adminWithdrawalsTableBody','directorWithdrawalPeriodsBody'];
+    let view=0;
+    const bar=document.createElement('div');bar.innerHTML='<button class="lf-t" type="button">Withdrawal Requests</button><button class="lf-t" type="button">Withdrawal Periods</button>';
+    tab.prepend(bar);
+    function filter(tb){
+      const inputs=[...tb.closest('table').querySelectorAll('.wd-f')];
+      [...tb.rows].forEach(r=>r.classList.toggle('wd-off',userRole==='director'&&inputs.some(i=>i.value&&!(r.cells[i.dataset.c]?.textContent||'').toLowerCase().includes(i.value.toLowerCase()))));
+    }
+    bodies.forEach(id=>{const tb=$(id),head=tb.closest('table').tHead,row=head.insertRow();row.className='wd-row';
+      [...head.rows[0].cells].forEach((h,c)=>{const th=document.createElement('th'),name=h.textContent.trim();
+        if(name!=='Actions')th.innerHTML=`<input class="wd-f" data-c="${c}" placeholder="Filter" aria-label="Filter ${name}" style="width:100%;min-width:70px;padding:6px">`;row.appendChild(th);});
+      row.oninput=()=>filter(tb);
+    });
+    function split(){
+      const dir=userRole==='director';let periods=false;
+      bar.classList.toggle('wd-off',!dir);
+      tab.querySelectorAll('.wd-row').forEach(r=>r.classList.toggle('wd-off',!dir));
+      [...tab.children].forEach(el=>{if(el===bar)return;
+        if(el.tagName==='H3')periods=/Period/.test(el.textContent);
+        el.classList.toggle('wd-off',dir&&periods!==(view===1));});
+      [...bar.children].forEach((b,i)=>b.classList.toggle('on',i===view));
+    }
+    [...bar.children].forEach((b,i)=>b.onclick=()=>{view=i;split();});
+    let wait;
+    const run=()=>{wait=0;document.querySelectorAll('tbody').forEach(sortTable);bodies.forEach(id=>filter($(id)));split();};
+    new MutationObserver(()=>{wait=wait||setTimeout(run,120);}).observe(document.body,{childList:true,subtree:true});
+    document.head.insertAdjacentHTML('beforeend','<style>.wd-off{display:none!important}</style>');
+    run();
+    })();
+
+    // ===== PERIOD APPROVE BUTTON: visible errors + no double submit (add-on) =====
+    (()=>{
+    const open=window.openApprovePeriod, confirmFn=window.confirmApprovePeriod;
+    let busy=false;
+    window.openApprovePeriod=async id=>{if(busy)return;busy=true;try{await open(id);}catch(e){alert('Could not open this period for approval: '+(e&&e.message||e));}finally{busy=false;}};
+    window.confirmApprovePeriod=async()=>{
+      if(busy)return;busy=true;
+      const b=document.querySelector('#approvePeriodModal .btn-submit'),t=b.textContent;b.disabled=true;b.textContent='Approving, please wait...';
+      try{await confirmFn();}catch(e){alert('Period approval failed part-way: '+(e&&e.message||e)+'. Check the period before trying again.');}
+      finally{busy=false;b.disabled=false;b.textContent=t;}
+    };
+    })();
+
+    // ===== FLAT KES 100 WITHDRAWAL TRANSACTION FEE, APPLIED TO ALL RECORDS ONCE (add-on) =====
+    (()=>{
+    const FEE=100, flagRef=ref(db,'organisationSettings/withdrawalFee100Applied');
+    const timer=setInterval(async()=>{
+      if(userRole!=='admin'&&userRole!=='director')return;
+      clearInterval(timer);
+      try{
+        const f=await runTransaction(flagRef,v=>v?undefined:getNowISOString());
+        if(!f.committed)return;
+        try{
+          const [w,n]=await Promise.all([get(ref(db,'withdrawals')),get(ref(db,'notifications'))]);
+          const all=w.val()||{},notes=n.val()||{},u={};let count=0;
+          Object.entries(all).forEach(([id,r])=>{
+            const net=Number(r.amount||0)-FEE-Number(r.registrationFee||0),share=Number(r.profitShare||0);
+            u[`withdrawals/${id}/transactionFee`]=FEE;u[`withdrawals/${id}/withdrawalFee`]=FEE;u[`withdrawals/${id}/serviceFee`]=0;
+            u[`withdrawals/${id}/amountReceived`]=r.periodApproved&&share?net+share:net;
+            if(r.periodApproved&&share)u[`withdrawals/${id}/amountReceivedBeforeShare`]=net;
+            const note=r.memberKey&&notes[r.memberKey]&&notes[r.memberKey][id];
+            if(note&&note.type==='WITHDRAWAL_SUCCESS'){const b=`notifications/${r.memberKey}/${id}`;u[b+'/transactionFee']=FEE;u[b+'/serviceFee']=0;u[b+'/amountReceivable']=net+Number(note.profitShare||0);}
+            count++;
+          });
+          u['organisationSettings/withdrawalTransactionFee']=FEE;u['organisationSettings/serviceFee']=0;
+          await update(ref(db),u);
+          organisationSettings.withdrawalTransactionFee=FEE;organisationSettings.serviceFee=0;
+          alert(`Withdrawal transaction fee is now a flat KES ${FEE}. ${count} existing withdrawal(s) were updated.`);
+        }catch(e){await set(flagRef,null);throw e;}
+      }catch(e){alert('Could not update withdrawal fees: '+(e&&e.message||e)+'. It will retry next time an admin or director signs in.');}
+    },1500);
+    })();
+</script>
 </body>
 </html>
