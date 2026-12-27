@@ -5244,6 +5244,34 @@
     showRate();
     const sw=window.switchTab;window.switchTab=(id,e)=>{sw(id,e);if(id==='investTab')render();if(id==='feesCommissionsTab')showRate();};
     })();
+
+    // ===== MEMBER DASHBOARD TAB (add-on) =====
+    (()=>{
+    const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+    const kes=n=>'KES '+Number(n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+    const panel=document.createElement('div');panel.id='memberDashboardTab';panel.className='tab-content';$('memberProfileTab').before(panel);
+    $('memberTabsContainer').insertAdjacentHTML('afterbegin','<button class="tab-btn" id="memberTabBtnDashboard" onclick="switchMemberTab(\'memberDashboardTab\', event)">Dashboard</button>');
+    async function render(){
+      const k=currentLoggedInMemberKey;if(!k)return;
+      try{
+        const [m,c]=await Promise.all([get(ref(db,'members/'+k)),get(ref(db,'commissionBalance/'+k))]);const d=m.val()||{};
+        const tx=(Array.isArray(d.transactions)?d.transactions:Object.values(d.transactions||{})).filter(Boolean).slice(-8).reverse();
+        const cb=c.exists()?Number(c.val()||0):null;
+        panel.innerHTML=`<div class="stats-grid"><div class="stat-card"><h3>Total Savings</h3><p>${kes(d.savingsTotal)}</p></div><div class="stat-card accent"><h3>Outstanding Loan</h3><p>${kes(d.loanBalance)}</p></div>${cb===null?'':`<div class="stat-card manager"><h3>Commission Balance</h3><p>${kes(cb)}</p></div>`}</div>
+        <div class="statement-section"><div class="statement-header"><h2>Recent Transactions</h2><small>Latest first</small></div><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Description</th><th>Amount</th><th>Balance</th></tr></thead><tbody>${tx.map(t=>`<tr><td>${esc(t.date)}</td><td>${esc(t.desc||t.description)}</td><td>${t.credit&&t.credit!=='-'?kes(t.credit):'-'+kes(t.debit)}</td><td>${kes(t.balance)}</td></tr>`).join('')||'<tr><td colspan="4">No transactions yet.</td></tr>'}</tbody></table></div></div>`;
+      }catch(e){panel.innerHTML='<p>Could not load your dashboard: '+esc(e.message)+'</p>';}
+    }
+    const o=window.switchMemberTab;window.switchMemberTab=(id,e)=>{o(id,e);if(id==='memberDashboardTab')render();};
+    let last=null;
+    setInterval(()=>{const k=currentLoggedInMemberKey;if(k&&k!==last){last=k;const b=$('memberTabBtnDashboard');if(b&&$('memberTabsContainer').offsetParent!==null)window.switchMemberTab('memberDashboardTab',{currentTarget:b});}if(!k)last=null;},800);
+    })();
+
+
+    // ===== MEMBER PORTAL: TABS START AT THE TOP OF THE PANE (add-on) =====
+    document.head.insertAdjacentHTML('beforeend','<style>@media(min-width:761px){#portalContent > .admin-tabs{grid-row:1 / span 200 !important;}#portalContent > .tab-content{grid-row:1;}}</style>');
+
+    // ===== MEMBER PORTAL: TABS AND CONTENT START AT THE TOP (add-on) =====
+    document.head.insertAdjacentHTML('beforeend','<style>@media(min-width:761px){#portalContent[style*="block"]{align-items:start !important;row-gap:0 !important}#memberTabsContainer{margin:0 !important;top:0 !important;grid-row:1 / span 200 !important}#portalContent > .tab-content{grid-row:1 !important;margin-top:0 !important;align-self:start}#portalContent > .tab-content > :first-child{margin-top:0 !important}}</style>');
 </script>
 </body>
 </html>
