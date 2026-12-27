@@ -5254,10 +5254,20 @@
     async function render(){
       const k=currentLoggedInMemberKey;if(!k)return;
       try{
-        const [m,c]=await Promise.all([get(ref(db,'members/'+k)),get(ref(db,'commissionBalance/'+k))]);const d=m.val()||{};
+        const [m,cm]=await Promise.all([get(ref(db,'members/'+k)),get(ref(db,'commissionBalance/'+k))]);const d=m.val()||{},bid=d.branchId||'';
+        let branch={},head='',tg={};
+        try{if(bid)branch=(await get(ref(db,'branches/'+bid))).val()||{};
+          const hk=String(branch.headManagerUsername||'').toLowerCase().replace(/[^a-z0-9]/g,'_');
+          if(hk){const h=(await get(ref(db,'managers/'+hk))).val()||{};head=h.name||h.fullName||branch.headManagerUsername;}
+          tg=(await get(ref(db,'targetSettings/'+(bid||'main')))).val()||{};}catch(e){}
+        const total=Number(d.savingsTotal||0),em=Number(d.emergencySavings||0),dv=Number(d.developmentSavings||0),gen=Math.max(0,total-em-dv);
+        const r10=n=>Math.round(n/10)*10,cb=cm.exists()?Number(cm.val()||0):null;
+        const acc=[['General Savings',gen,Number(d.generalTarget||0),Number((tg.general||{}).days||0)],['Emergency Savings',em,Number((tg.emergency||{}).amount||0),Number((tg.emergency||{}).days||0)],['Development',dv,Number((tg.development||{}).amount||0),Number((tg.development||{}).days||0)]];
+        const card=([n,sv,t,days])=>`<div class="stat-card"><h3>${n}</h3><p>${kes(sv)}</p>${t>0&&days>0?`<small>Target: ${kes(t)} in ${days} days<br>Daily: <b>${kes(r10(t/days))}</b> | Weekly: <b>${kes(r10(t/days*7))}</b><br>${Math.min(100,Math.round(sv/t*100))}% of target saved</small><div style="height:6px;background:#e3e8e5;border-radius:4px;margin-top:6px"><div style="height:6px;width:${Math.min(100,sv/t*100)}%;background:var(--primary-color);border-radius:4px"></div></div>`:'<small>Target not set</small>'}</div>`;
         const tx=(Array.isArray(d.transactions)?d.transactions:Object.values(d.transactions||{})).filter(Boolean).slice(-8).reverse();
-        const cb=c.exists()?Number(c.val()||0):null;
-        panel.innerHTML=`<div class="stats-grid"><div class="stat-card"><h3>Total Savings</h3><p>${kes(d.savingsTotal)}</p></div><div class="stat-card accent"><h3>Outstanding Loan</h3><p>${kes(d.loanBalance)}</p></div>${cb===null?'':`<div class="stat-card manager"><h3>Commission Balance</h3><p>${kes(cb)}</p></div>`}</div>
+        panel.innerHTML=`<div class="statement-section"><div class="statement-header"><h2>${esc(d.name||'My Dashboard')}</h2></div><p>Branch: <b>${esc(branch.name||'COT MAIN BRANCH')}</b> &nbsp;|&nbsp; Branch Head: <b>${esc(head||'-')}</b></p></div>
+        <div class="stats-grid"><div class="stat-card manager"><h3>Total Amount Saved</h3><p>${kes(total)}</p></div><div class="stat-card accent"><h3>Outstanding Loan</h3><p>${kes(d.loanBalance)}</p></div>${cb===null?'':`<div class="stat-card"><h3>Commission Balance</h3><p>${kes(cb)}</p></div>`}</div>
+        <h3>Savings Accounts and Targets</h3><div class="stats-grid">${acc.map(card).join('')}</div>
         <div class="statement-section"><div class="statement-header"><h2>Recent Transactions</h2><small>Latest first</small></div><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Description</th><th>Amount</th><th>Balance</th></tr></thead><tbody>${tx.map(t=>`<tr><td>${esc(t.date)}</td><td>${esc(t.desc||t.description)}</td><td>${t.credit&&t.credit!=='-'?kes(t.credit):'-'+kes(t.debit)}</td><td>${kes(t.balance)}</td></tr>`).join('')||'<tr><td colspan="4">No transactions yet.</td></tr>'}</tbody></table></div></div>`;
       }catch(e){panel.innerHTML='<p>Could not load your dashboard: '+esc(e.message)+'</p>';}
     }
@@ -5272,6 +5282,62 @@
 
     // ===== MEMBER PORTAL: TABS AND CONTENT START AT THE TOP (add-on) =====
     document.head.insertAdjacentHTML('beforeend','<style>@media(min-width:761px){#portalContent[style*="block"]{align-items:start !important;row-gap:0 !important}#memberTabsContainer{margin:0 !important;top:0 !important;grid-row:1 / span 200 !important}#portalContent > .tab-content{grid-row:1 !important;margin-top:0 !important;align-self:start}#portalContent > .tab-content > :first-child{margin-top:0 !important}}</style>');
+
+    // ===== TARGET UPDATES PER BRANCH ON RATES & FEES (add-on) =====
+    (()=>{
+    const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+    const main=$('feesMainView'),card=document.createElement('div');card.className='fc-card';(main.querySelector('.statement-header')||main.firstElementChild).after(card);
+    const rows=[['general','General Savings (group)',false],['emergency','Emergency Account',true],['development','Development',true]];
+    let sel='main';
+    async function show(){
+      let br={},t={};
+      try{br=(await get(ref(db,'branches'))).val()||{};t=(await get(ref(db,'targetSettings/'+sel))).val()||{};}catch(e){card.innerHTML='<p>Could not load targets: '+esc(e.message)+'</p>';return;}
+      card.innerHTML=`<h4>Target Updates (per branch)</h4><p class="fc-note">Duration is in days (a week is 7 days). Members see the daily and weekly amounts, rounded to the nearest KES 10.</p><label>Branch</label><select class="tg-b"><option value="main">COT MAIN BRANCH</option>${Object.entries(br).map(([id,b])=>`<option value="${id}"${id===sel?' selected':''}>${esc(b.name)}</option>`).join('')}</select>
+      <table><tr><th>Target Account</th><th>Amount (KES)</th><th>Saving Duration (days)</th></tr>${rows.map(([k,n,amt])=>`<tr><td>${n}</td><td>${amt?`<input type="number" min="1" step="any" data-k="${k}" data-f="amount" value="${(t[k]||{}).amount||''}">`:'Set per member'}</td><td><input type="number" min="1" step="1" data-k="${k}" data-f="days" value="${(t[k]||{}).days||''}"></td></tr>`).join('')}</table><button class="btn-submit">Save Targets</button>`;
+      card.querySelector('.tg-b').onchange=e=>{sel=e.target.value;show();};
+      card.querySelector('button').onclick=async()=>{if(userRole!=='admin')return;const o={};
+        card.querySelectorAll('input[data-k]').forEach(i=>{if(i.value){(o[i.dataset.k]=o[i.dataset.k]||{})[i.dataset.f]=+i.value;}});
+        if(Object.values(o).some(x=>Object.values(x).some(v=>!(v>0)))){alert('Amounts and durations must be above zero.');return;}
+        try{await set(ref(db,'targetSettings/'+sel),o);alert('Targets saved.');}catch(e){alert('Could not save: '+e.message);}};
+    }
+    show();
+    const sw=window.switchTab;window.switchTab=(id,e)=>{sw(id,e);if(id==='feesCommissionsTab')show();};
+    })();
+
+    // ===== MEMBERSHIP NO COLUMN (FIRST TO LAST) + BRANCH HEAD REGISTERS IN OWN BRANCH ONLY (add-on) =====
+    (()=>{
+    const num=v=>{const m=String(v||'').match(/(\d+)/);return m?parseInt(m[1],10):Infinity;};
+    const tables=['allMembersTableBody','managerMembersTableBody'];
+    let wait;
+    async function run(){
+      wait=0;
+      const rowsOf=id=>[...(document.getElementById(id)?.rows||[])].filter(r=>r.cells.length>2);
+      if(!tables.some(id=>rowsOf(id).length))return;
+      let byId={};
+      try{const ms=(await get(ref(db,'members'))).val()||{};Object.values(ms).forEach(m=>{byId[String(m.nationalId||'').trim()]=m.membershipNo||'';});}catch(e){return;}
+      tables.forEach(id=>{
+        const tb=document.getElementById(id);if(!tb)return;
+        const head=tb.closest('table')?.tHead?.rows[0];
+        if(head&&!head.dataset.mn){head.dataset.mn=1;const th=document.createElement('th');th.textContent='Membership No';head.insertBefore(th,head.cells[0]);}
+        const rows=rowsOf(id);
+        rows.forEach(r=>{if(r.dataset.mn)return;r.dataset.mn=1;const td=document.createElement('td');td.innerHTML='<strong></strong>';td.firstChild.textContent=byId[r.cells[0].textContent.trim()]||'-';r.insertBefore(td,r.cells[0]);});
+        const sorted=[...rows].sort((a,b)=>num(a.cells[0].textContent)-num(b.cells[0].textContent));
+        if(sorted.some((r,i)=>r!==rows[i]))sorted.forEach(r=>tb.appendChild(r));
+      });
+    }
+    new MutationObserver(()=>{wait=wait||setTimeout(run,300);}).observe(document.body,{childList:true,subtree:true});
+    // Branch Head: registration is locked to the head's own branch
+    const open=window.openAddMemberModal;
+    window.openAddMemberModal=async function(){
+      if(userRole==='manager'&&!currentBranchId){alert('You are not assigned to a branch yet, so you cannot register members. Contact the Admin.');return;}
+      await open();
+      if(userRole==='manager'){const g=document.getElementById('newMemberBranchGroup'),s=document.getElementById('newMemberBranch');
+        if(g&&s){s.innerHTML='';const o=document.createElement('option');o.value=currentBranchId;o.textContent=(currentBranchRecord&&currentBranchRecord.name)||'Your branch';s.appendChild(o);s.disabled=true;g.style.display='';}}
+    };
+    document.getElementById('addMemberForm').addEventListener('submit',e=>{
+      if(userRole==='manager'&&!currentBranchId){e.preventDefault();e.stopImmediatePropagation();alert('You are not assigned to a branch, so you cannot register members.');}
+    },true);
+    })();
 </script>
 </body>
 </html>
