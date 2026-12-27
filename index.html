@@ -802,31 +802,42 @@
           </div>
           <div class="branch-panel" id="branchPanel_rates" style="display:none">
             <div class="bs-main-note" style="display:none;background:#f2f5f3;padding:14px;border-radius:8px;margin-bottom:12px;">COT MAIN BRANCH uses the organisation-wide fees, rates and commissions.<br><button class="btn-submit" style="width:auto;margin-top:8px" onclick="document.querySelector('[onclick*=feesCommissionsTab]').click()">Open Fees &amp; Commissions</button></div>
-            <p class="fc-note">Admin only. These settings apply to <b>this branch only</b>. This branch is independent of the organisation-wide fees, rates and commissions; a box left empty uses the standard value shown in grey. Past transactions are not changed.</p>
+            <div class="statement-header"><h3>Fees &amp; Rates</h3><button class="btn-submit" style="width:auto;margin:0" onclick="renderBranchSettings()">Refresh</button></div>
+            <p class="fc-note" style="margin-bottom:14px;">Changes apply immediately to new registrations, savings deposits and withdrawals of <b>this branch only</b>. Every branch has its own fees, rates and commissions. Past transactions are not changed.</p>
             <div class="fc-card">
-              <h4>Fees (KES)</h4>
+              <h4>Member Fees (KES)</h4>
+              <p class="fc-note">Charged to members of this branch. The registration fee is paid when a member is registered and is collected from the member's first withdrawal. The withdrawal fee and service fee are deducted from every requested withdrawal.</p>
               <div class="admin-grid">
                 <div class="form-group"><label>Member Registration Fee</label><input type="number" id="bsRegFee" min="0" step="any"></div>
                 <div class="form-group"><label>Service Fee (per withdrawal)</label><input type="number" id="bsServiceFee" min="0" step="any"></div>
                 <div class="form-group"><label>Withdrawal Fee (per withdrawal)</label><input type="number" id="bsWdFee" min="0" step="any"></div>
               </div>
+              <div class="fc-actions" style="margin-top:12px;"><button class="btn-submit" onclick="saveBranchFees()">Save Fees</button></div>
             </div>
             <div class="fc-card">
-              <h4>Rates &amp; Commissions</h4>
+              <h4>Commission Split (Director / Branch Head / System Admin)</h4>
+              <p class="fc-note">Registration commission is a % of each new member's registration fee. Withdrawal commission is a % of the withdrawal fees left after the fixed transaction charge is deducted, worked out on the whole withdrawal period when it is approved. Each row must total 100%. If this branch has no Branch Head, that share goes to the System Admin.</p>
               <div class="admin-grid">
-                <div class="form-group"><label>Branch Head Savings Commission Type</label><select id="bsCommType"><option value="">None (no savings commission)</option><option value="PERCENT">Percentage of deposit (%)</option><option value="FIXED">Fixed amount (KES per deposit)</option></select></div>
-                <div class="form-group"><label>Savings Commission Value</label><input type="number" id="bsCommValue" min="0" step="any"></div>
                 <div class="form-group"><label>Registration &ndash; Director (%)</label><input type="number" id="bsRegDir" min="0" max="100" step="any"></div>
                 <div class="form-group"><label>Registration &ndash; Branch Head (%)</label><input type="number" id="bsRegHead" min="0" max="100" step="any"></div>
                 <div class="form-group"><label>Registration &ndash; System Admin (%)</label><input type="number" id="bsRegAdmin" min="0" max="100" step="any"></div>
                 <div class="form-group"><label>Withdrawal &ndash; Director (%)</label><input type="number" id="bsWdDir" min="0" max="100" step="any"></div>
                 <div class="form-group"><label>Withdrawal &ndash; Branch Head (%)</label><input type="number" id="bsWdHead" min="0" max="100" step="any"></div>
                 <div class="form-group"><label>Withdrawal &ndash; System Admin (%)</label><input type="number" id="bsWdAdmin" min="0" max="100" step="any"></div>
-                <div class="form-group"><label>Transaction Charge per withdrawal (KES)</label><input type="number" id="bsTxCharge" min="0" step="any"></div>
+                <div class="form-group"><label>Transaction Charge deducted per withdrawal (KES)</label><input type="number" id="bsTxCharge" min="0" step="any"></div>
               </div>
-              <div class="fc-actions" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-submit" style="width:auto" onclick="saveBranchFeesRates()">Save Fees &amp; Rates</button><button class="btn-submit" style="width:auto;background:#6c757d;" onclick="resetBranchFeesRates()">Reset to standard values</button></div>
+              <div class="fc-actions" style="margin-top:12px;"><button class="btn-submit" onclick="saveBranchSplit()">Save Commission Split</button></div>
             </div>
             <div class="fc-card">
+              <h4>Branch Head Savings Commission</h4>
+              <p class="fc-note">Credited to the Branch Head when they record a savings deposit. Set the value to 0 to switch it off.</p>
+              <div class="admin-grid">
+                <div class="form-group"><label>Savings Commission Type</label><select id="bsCommType"><option value="PERCENT">Percentage of deposit (%)</option><option value="FIXED">Fixed amount (KES per deposit)</option></select></div>
+                <div class="form-group"><label>Savings Commission Value</label><input type="number" id="bsCommValue" min="0" step="any"></div>
+              </div>
+              <div class="fc-actions" style="margin-top:12px;"><button class="btn-submit" onclick="saveBranchSavingsCommission()">Save Savings Commission</button><button id="bsResetBtn" class="btn-submit" style="background:#6c757d;" onclick="resetBranchFeesRates()">Reset to standard values</button></div>
+            </div>
+            <div class="fc-card" id="bsExtraCard">
               <h4>Extra Commission Staff (this branch)</h4>
               <p class="fc-note">These apply to this branch only; the organisation-wide extra commission staff are not used here.</p>
               <div class="admin-grid">
@@ -1458,7 +1469,7 @@
   <!-- FIREBASE INTEGRATION MODULE -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js";
-    import { getDatabase, ref, get, set, update, remove, child, runTransaction } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-database.js";
+    import { getDatabase, ref, get, set, update, remove, child, runTransaction, onValue, onDisconnect } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-database.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyB9yLNm68mEK4PzO1wj5_jCWn7qTSiOSm0",
@@ -1816,6 +1827,99 @@
       document.getElementById("selectedMemberDisplay").style.display = "block";
     };
 
+    /* ===== Max 2 devices per account; a 3rd login must be approved by the oldest login ===== */
+    const MAX_SESSIONS = 2, STALE_MS = 180000, REQUEST_WAIT_SEC = 60;
+    let mySession = null;
+    const sEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const sTime = t => t ? new Date(t).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-';
+    function deviceLabel() {
+      const u = navigator.userAgent || '', mob = /Android|iPhone|iPad|Mobile/i.test(u) ? 'Phone/Tablet' : 'Computer';
+      const br = /Edg\//.test(u) ? 'Edge' : /OPR\/|Opera/.test(u) ? 'Opera' : /Firefox\//.test(u) ? 'Firefox' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'Browser';
+      return mob + ' · ' + br;
+    }
+    function openDialog(title, bodyHtml, buttons) {
+      const ov = document.createElement('div');
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
+      ov.innerHTML = `<div style="background:#fff;border-radius:12px;max-width:460px;width:100%;padding:20px;box-shadow:0 10px 30px rgba(0,0,0,.3);font-size:.92rem;max-height:90vh;overflow:auto;"><h3 style="margin:0 0 10px;color:var(--primary-color)">${title}</h3><div data-body>${bodyHtml}</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap">${buttons.map(b => `<button data-b="${b.id}" class="btn-submit" style="width:auto;margin:0;${b.style || ''}">${b.label}</button>`).join('')}</div></div>`;
+      document.body.appendChild(ov);
+      let resolve_; const promise = new Promise(r => resolve_ = r);
+      const close = v => { if (ov.parentNode) ov.remove(); resolve_(v); };
+      ov.querySelectorAll('button[data-b]').forEach(b => b.onclick = () => close(b.dataset.b));
+      return { el: ov, promise, close };
+    }
+    function endSession() {
+      const s = mySession; mySession = null; if (!s) return;
+      try { s.unsub && s.unsub(); } catch (e) {} try { s.unsubReq && s.unsubReq(); } catch (e) {}
+      clearInterval(s.timer); if (s.dlg) { try { s.dlg.close('gone'); } catch (e) {} }
+      try { remove(s.ref); } catch (e) {}
+    }
+    async function registerSession(acct, info) {
+      const sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      const base = ref(db, `sessions/${acct}`), mine = child(base, sid);
+      await set(mine, { at: Date.now(), lastSeen: Date.now(), device: deviceLabel(), name: info.name || '', memberNo: info.memberNo || '' });
+      try { onDisconnect(mine).remove(); } catch (e) {}
+      const s = { ref: mine, unsub: null, unsubReq: null, timer: null, dlg: null, dlgId: null }; mySession = s;
+      // if this session is removed from outside (e.g. cleaned up as inactive), sign out
+      s.unsub = onValue(mine, sn => {
+        if (mySession === s && !sn.exists()) {
+          mySession = null; clearInterval(s.timer); try { s.unsub(); } catch (e) {} try { s.unsubReq(); } catch (e) {}
+          alert('You were signed out because this session is no longer active.'); window.logoutAll();
+        }
+      });
+      // another device asking permission to sign THIS (oldest) session out
+      s.unsubReq = onValue(ref(db, `sessionRequests/${acct}`), sn => {
+        if (mySession !== s) return;
+        const reqs = Object.entries(sn.val() || {}).filter(([id, r]) => r && r.targetSid === sid && r.status === 'pending');
+        if (s.dlg && !reqs.some(([id]) => id === s.dlgId)) { const old = s.dlg; s.dlg = null; s.dlgId = null; old.close('gone'); }
+        if (!s.dlg && reqs.length) {
+          const [id, r] = reqs[0]; s.dlgId = id;
+          const dlg = openDialog('Sign-in request', `<p><b>${sEsc(r.name || 'Someone')}</b>${r.memberNo ? ' (Member No. <b>' + sEsc(r.memberNo) + '</b>)' : ''} is trying to sign in to this account on another device (${sEsc(r.device || '')}) at <b>${sTime(r.at)}</b>.</p><p>They are asking your permission to sign you out. If you <b>Allow</b>, you will be signed out now. If you <b>Decline</b>, you can keep working.</p>`, [{ id: 'allow', label: 'Allow (sign me out)' }, { id: 'decline', label: 'Decline', style: 'background:#6c757d;' }]);
+          s.dlg = dlg;
+          dlg.promise.then(async v => {
+            if (s.dlg === dlg) { s.dlg = null; s.dlgId = null; }
+            if (mySession !== s) return;
+            if (v === 'allow') { endSession(); window.logoutAll(); alert('You were signed out because you allowed another device to sign in.'); }
+            else if (v === 'decline') { try { await update(ref(db, `sessionRequests/${acct}/${id}`), { status: 'declined' }); } catch (e) {} }
+          });
+        }
+      });
+      s.timer = setInterval(() => { if (mySession === s) update(mine, { lastSeen: Date.now() }).catch(() => {}); }, 60000);
+      return true;
+    }
+    async function askOldestToSignOut(acct, info, all) {
+      const base = ref(db, `sessions/${acct}`);
+      const sorted = all.slice().sort((a, b) => (a[1].at || 0) - (b[1].at || 0)), [tid, tv] = sorted[0];
+      const list = sorted.map(([k, v], i) => `<li>Logged in <b>${sTime(v.at)}</b> &ndash; ${sEsc(v.device || 'device')}${i === 0 ? ' <b>(oldest)</b>' : ''}</li>`).join('');
+      const d1 = openDialog('Account already in use', `<p>Someone has already logged in to this account. It is signed in on <b>${all.length}</b> devices, which is the maximum (${MAX_SESSIONS}):</p><ul style="margin:8px 0 8px 18px;">${list}</ul><p>You can ask the oldest login to allow you in. If they accept, they will be signed out and you can continue. If they decline, they stay signed in.</p>`, [{ id: 'ask', label: 'Ask oldest login to sign out' }, { id: 'cancel', label: 'Cancel', style: 'background:#6c757d;' }]);
+      if (await d1.promise !== 'ask') return false;
+      const reqRef = ref(db, `sessionRequests/${acct}/r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`);
+      await set(reqRef, { at: Date.now(), targetSid: tid, name: info.name || '', memberNo: info.memberNo || '', device: deviceLabel(), status: 'pending' });
+      try { onDisconnect(reqRef).remove(); } catch (e) {}
+      const d2 = openDialog('Waiting for approval', `<p>Your request was sent to the login from <b>${sTime(tv.at)}</b>. Waiting for them to respond&hellip; <b data-count>${REQUEST_WAIT_SEC}</b>s</p>`, [{ id: 'cancel', label: 'Cancel request', style: 'background:#6c757d;' }]);
+      return await new Promise(resolve => {
+        let done = false, left = REQUEST_WAIT_SEC; const unsubs = [];
+        const finish = async (ok, msg) => {
+          if (done) return; done = true; clearInterval(tick); unsubs.forEach(u => { try { u(); } catch (e) {} });
+          d2.close('x'); try { await remove(reqRef); } catch (e) {} if (msg) alert(msg); resolve(ok);
+        };
+        const tick = setInterval(() => { left--; const c = d2.el.querySelector('[data-count]'); if (c) c.textContent = Math.max(0, left); if (left <= 0) finish(false, 'No response from the other device. Please try again later.'); }, 1000);
+        unsubs.push(onValue(reqRef, sn => { if (sn.exists() && sn.val().status === 'declined') finish(false, 'Your request was declined. The other device is still using this account.'); }));
+        unsubs.push(onValue(child(base, tid), sn => { if (!sn.exists()) finish(true); }));
+        d2.promise.then(v => { if (v === 'cancel') finish(false); });
+      });
+    }
+    async function startSession(acct, info) {
+      endSession(); info = info || {};
+      try {
+        const base = ref(db, `sessions/${acct}`);
+        let all = Object.entries((await get(base)).val() || {});
+        const now = Date.now(), stale = all.filter(([k, v]) => now - ((v && (v.lastSeen || v.at)) || 0) > STALE_MS);
+        if (stale.length) { const u = {}; stale.forEach(([k]) => u[k] = null); await update(base, u); all = all.filter(([k]) => !(k in u)); }
+        if (all.length >= MAX_SESSIONS && !(await askOldestToSignOut(acct, info, all))) return false;
+        return await registerSession(acct, info);
+      } catch (e) { console.warn('Session tracking unavailable', e); return true; }
+    }
+
     document.getElementById("memberLoginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const nationalId = document.getElementById("loginNationalId").value.trim();
@@ -1833,6 +1937,7 @@
         return;
       }
 
+      if (!(await startSession('m_' + match.key, { name: match.data.name, memberNo: match.data.membershipNo || match.data.nationalId }))) return;
       currentLoggedInMemberKey = match.key;
       currentLoggedInMemberData = match.data;
       memberBranchRecord = match.data.branchId ? ((await get(ref(db, `branches/${match.data.branchId}`))).val() || null) : null;
@@ -1857,6 +1962,7 @@
       const lowerUser = username.toLowerCase();
 
       if (lowerUser === "admin" && password === await getStaffPasskey("admin")) {
+        if (!(await startSession('s_admin', { name: 'Admin', memberNo: 'System Admin' }))) return;
         userRole = 'admin';
         currentManagerUsername = 'admin';
         currentManagerKey = 'admin';
@@ -1866,6 +1972,7 @@
       }
 
       if (lowerUser === "director" && password === await getStaffPasskey("director")) {
+        if (!(await startSession('s_director', { name: 'Director', memberNo: 'Director' }))) return;
         userRole = 'director';
         currentManagerUsername = 'director';
         currentManagerKey = 'director';
@@ -1885,6 +1992,7 @@
           userRole = 'manager';
           currentManagerUsername = mgr.username;
           currentManagerKey = managerKey;
+          if (!(await startSession('s_' + managerKey, { name: mgr.name || mgr.username, memberNo: mgr.username }))) { userRole = null; currentManagerUsername = null; currentManagerKey = null; isBranchHead = false; currentBranchId = ''; currentBranchRecord = null; return; }
           closeStaffLoginModal();
           setupPanelForRole();
         } else {
@@ -3737,12 +3845,12 @@
     const BS_NUM = id => { const v = document.getElementById(id).value.trim(); if (v === '') return null; const x = Number(v); return (Number.isFinite(x) && x >= 0) ? x : NaN; };
     async function renderBranchSettings() {
       fillBranchDetails();
-      { const isMain = !!branchView.branch.isMain; document.querySelectorAll('#branchPanel_rates .fc-card, #branchPanel_settings .fc-card:not(.bs-details), #branchPanel_rates .fc-note, #branchPanel_settings .fc-note').forEach(c => c.style.display = isMain ? 'none' : ''); document.querySelectorAll('.bs-main-note').forEach(n => n.style.display = isMain ? '' : 'none'); if (isMain) return; }
+      { const isMain = !!branchView.branch.isMain; document.querySelectorAll('#branchPanel_settings .fc-card:not(.bs-details), #branchPanel_settings .fc-note').forEach(c => c.style.display = isMain ? 'none' : ''); document.querySelectorAll('#bsExtraCard, #bsResetBtn').forEach(c => c.style.display = isMain ? 'none' : ''); document.querySelectorAll('#branchPanel_settings .bs-main-note').forEach(n => n.style.display = isMain ? '' : 'none'); document.querySelectorAll('#branchPanel_rates .bs-main-note').forEach(n => n.style.display = 'none'); }
       await syncOrgSettings();
-      const id = branchView.id, bs = (await get(ref(db, `branches/${id}/settings`))).val() || {}, o = { registrationFee: 100, serviceFee: 50, withdrawalTransactionFee: 100 }, sp = { reg: { director: 20, branchHead: 50, admin: 30 }, wd: { director: 20, branchHead: 50, admin: 30 }, txCharge: 100 }, gc = { saving: { value: 0 } };
-      const put = (el, v, ph) => { const e = document.getElementById(el); if (!e) return; e.value = (v === undefined || v === null) ? '' : v; if (ph !== undefined) e.placeholder = 'Standard: ' + ph; };
+      const id = branchView.id, bs = branchView.branch.isMain ? organisationSettings : ((await get(ref(db, `branches/${id}/settings`))).val() || {}), o = { registrationFee: 100, serviceFee: 50, withdrawalTransactionFee: 100 }, sp = { reg: { director: 20, branchHead: 50, admin: 30 }, wd: { director: 20, branchHead: 50, admin: 30 }, txCharge: 100 }, gc = { saving: { value: 0 } };
+      const put = (el, v, ph) => { const e = document.getElementById(el); if (!e) return; e.value = (v === undefined || v === null || v === '') ? (ph === undefined ? '' : ph) : v; if (ph !== undefined) e.placeholder = 'Standard: ' + ph; };
       put('bsRegFee', bs.registrationFee, o.registrationFee ?? 100); put('bsServiceFee', bs.serviceFee, o.serviceFee ?? 50); put('bsWdFee', bs.withdrawalTransactionFee, o.withdrawalTransactionFee ?? 100);
-      document.getElementById('bsCommType').value = bs.commSavingType || ''; put('bsCommValue', bs.commSavingValue, gc.saving.value);
+      document.getElementById('bsCommType').value = bs.commSavingType === 'FIXED' ? 'FIXED' : 'PERCENT'; put('bsCommValue', bs.commSavingValue, gc.saving.value);
       put('bsRegDir', bs.regSplitDirector, sp.reg.director); put('bsRegHead', bs.regSplitBranchHead, sp.reg.branchHead); put('bsRegAdmin', bs.regSplitAdmin, sp.reg.admin);
       put('bsWdDir', bs.wdSplitDirector, sp.wd.director); put('bsWdHead', bs.wdSplitBranchHead, sp.wd.branchHead); put('bsWdAdmin', bs.wdSplitAdmin, sp.wd.admin);
       put('bsTxCharge', bs.wdTxCharge, sp.txCharge);
@@ -3785,6 +3893,35 @@
       logAction(`Branch "${name}" details updated`, { branchId: '__admin', type: 'BRANCH' });
       alert('Branch details saved.' + headMsg);
       openBranch(id);
+    };
+    const bsGuard = () => { if (userRole !== 'admin') { alert('Only the Admin can change branch settings.'); return null; } const id = branchView.id; return id || null; };
+    const bsPath = id => branchView.branch.isMain ? 'organisationSettings' : `branches/${id}/settings`;
+    window.saveBranchFees = async function () {
+      const id = bsGuard(); if (!id) return;
+      const v = { registrationFee: BS_NUM('bsRegFee'), serviceFee: BS_NUM('bsServiceFee'), withdrawalTransactionFee: BS_NUM('bsWdFee') };
+      if (Object.values(v).some(x => x === null || Number.isNaN(x))) { alert('Enter valid fee amounts (0 or more).'); return; }
+      await update(ref(db, bsPath(id)), v);
+      logAction(`Admin updated the member fees for ${branchView.branch.name || id}`, { branchId: id, type: 'SETTINGS' });
+      alert('Branch fees saved.'); renderBranchSettings();
+    };
+    window.saveBranchSplit = async function () {
+      const id = bsGuard(); if (!id) return;
+      const v = { regSplitDirector: BS_NUM('bsRegDir'), regSplitBranchHead: BS_NUM('bsRegHead'), regSplitAdmin: BS_NUM('bsRegAdmin'), wdSplitDirector: BS_NUM('bsWdDir'), wdSplitBranchHead: BS_NUM('bsWdHead'), wdSplitAdmin: BS_NUM('bsWdAdmin'), wdTxCharge: BS_NUM('bsTxCharge') };
+      if (Object.values(v).some(x => x === null || Number.isNaN(x))) { alert('Fill in every percentage and the transaction charge with valid numbers (0 or more).'); return; }
+      if (Math.abs(v.regSplitDirector + v.regSplitBranchHead + v.regSplitAdmin - 100) > 0.001) { alert('Registration split must total 100%.'); return; }
+      if (Math.abs(v.wdSplitDirector + v.wdSplitBranchHead + v.wdSplitAdmin - 100) > 0.001) { alert('Withdrawal split must total 100%.'); return; }
+      await update(ref(db, bsPath(id)), v);
+      logAction(`Admin updated the commission split for ${branchView.branch.name || id}`, { branchId: id, type: 'SETTINGS' });
+      alert('Branch commission split saved.'); renderBranchSettings();
+    };
+    window.saveBranchSavingsCommission = async function () {
+      const id = bsGuard(); if (!id) return;
+      const type = document.getElementById('bsCommType').value === 'FIXED' ? 'FIXED' : 'PERCENT', val = BS_NUM('bsCommValue');
+      if (val === null || Number.isNaN(val)) { alert('Enter a valid commission value (0 or more).'); return; }
+      if (type === 'PERCENT' && val > 100) { alert('Savings commission percentage cannot be more than 100.'); return; }
+      await update(ref(db, bsPath(id)), { commSavingType: type, commSavingValue: val });
+      logAction(`Admin updated the Branch Head savings commission for ${branchView.branch.name || id}`, { branchId: id, type: 'SETTINGS' });
+      alert('Branch savings commission saved.'); renderBranchSettings();
     };
     window.saveBranchFeesRates = async function () {
       if (userRole !== 'admin') { alert('Only the Admin can change branch settings.'); return; }
@@ -4437,6 +4574,7 @@
     };
     const _logoutAllBase = window.logoutAll;
     window.logoutAll = function () {
+      endSession();
       _logoutAllBase();
       const sel = document.getElementById('roleSwitcher'); if (sel) { sel.style.display = 'none'; sel.innerHTML = ''; }
       const bl = document.getElementById('bellBtn'); if (bl) bl.style.display = 'none';
