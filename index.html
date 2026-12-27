@@ -778,18 +778,13 @@
             <div class="stat-card"><h3>Head Commissions Earned</h3><p id="bvStatWallet">KES 0.00</p></div>
           </div>
           <div class="admin-tabs">
-            <button class="tab-btn active" data-bp="managers" onclick="showBranchPanel('managers')">Branch Head</button>
-            <button class="tab-btn" data-bp="members" onclick="showBranchPanel('members')">Members</button>
+            <button class="tab-btn active" data-bp="members" onclick="showBranchPanel('members')">Members</button>
             <button class="tab-btn" data-bp="savings" onclick="showBranchPanel('savings')">Savings</button>
             <button class="tab-btn" data-bp="loans" onclick="showBranchPanel('loans')">Loans</button>
             <button class="tab-btn" data-bp="commissions" onclick="showBranchPanel('commissions')">Commissions</button>
             <button class="tab-btn" data-bp="fines" style="display:none" onclick="showBranchPanel('fines')">Fines</button>
             <button class="tab-btn" data-bp="rates" style="display:none" onclick="showBranchPanel('rates')">Fees &amp; Rates</button>
             <button class="tab-btn" data-bp="settings" style="display:none" onclick="showBranchPanel('settings')">Settings</button>
-          </div>
-          <div class="branch-panel" id="branchPanel_managers">
-            <div class="statement-header"><h4>Branch Head</h4><button id="bvAssignHeadBtn" class="btn-submit" style="width:auto;margin:0" onclick="openBranchAddManager()">+ Assign Branch Head</button></div>
-            <div style="overflow-x:auto"><table><thead><tr><th>Branch Head</th><th>Member ID</th><th>Role</th><th>Branch Members</th><th class="text-right">Commissions Earned</th><th>Actions</th></tr></thead><tbody id="bvManagersBody"></tbody></table></div>
           </div>
           <div class="branch-panel" id="branchPanel_members" style="display:none">
             <input placeholder="Search members by name, ID or phone..." oninput="filterTableRows('bvMembersBody',this.value)" style="width:100%;padding:9px;margin-bottom:8px">
@@ -807,7 +802,7 @@
           </div>
           <div class="branch-panel" id="branchPanel_rates" style="display:none">
             <div class="bs-main-note" style="display:none;background:#f2f5f3;padding:14px;border-radius:8px;margin-bottom:12px;">COT MAIN BRANCH uses the organisation-wide fees, rates and commissions.<br><button class="btn-submit" style="width:auto;margin-top:8px" onclick="document.querySelector('[onclick*=feesCommissionsTab]').click()">Open Fees &amp; Commissions</button></div>
-            <p class="fc-note">Admin only. These settings apply to <b>this branch only</b>. Leave a box empty to use the organisation-wide value shown in grey. Past transactions are not changed.</p>
+            <p class="fc-note">Admin only. These settings apply to <b>this branch only</b>. This branch is independent of the organisation-wide fees, rates and commissions; a box left empty uses the standard value shown in grey. Past transactions are not changed.</p>
             <div class="fc-card">
               <h4>Fees (KES)</h4>
               <div class="admin-grid">
@@ -819,7 +814,7 @@
             <div class="fc-card">
               <h4>Rates &amp; Commissions</h4>
               <div class="admin-grid">
-                <div class="form-group"><label>Branch Head Savings Commission Type</label><select id="bsCommType"><option value="">Use organisation default</option><option value="PERCENT">Percentage of deposit (%)</option><option value="FIXED">Fixed amount (KES per deposit)</option></select></div>
+                <div class="form-group"><label>Branch Head Savings Commission Type</label><select id="bsCommType"><option value="">None (no savings commission)</option><option value="PERCENT">Percentage of deposit (%)</option><option value="FIXED">Fixed amount (KES per deposit)</option></select></div>
                 <div class="form-group"><label>Savings Commission Value</label><input type="number" id="bsCommValue" min="0" step="any"></div>
                 <div class="form-group"><label>Registration &ndash; Director (%)</label><input type="number" id="bsRegDir" min="0" max="100" step="any"></div>
                 <div class="form-group"><label>Registration &ndash; Branch Head (%)</label><input type="number" id="bsRegHead" min="0" max="100" step="any"></div>
@@ -829,11 +824,11 @@
                 <div class="form-group"><label>Withdrawal &ndash; System Admin (%)</label><input type="number" id="bsWdAdmin" min="0" max="100" step="any"></div>
                 <div class="form-group"><label>Transaction Charge per withdrawal (KES)</label><input type="number" id="bsTxCharge" min="0" step="any"></div>
               </div>
-              <div class="fc-actions" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-submit" style="width:auto" onclick="saveBranchFeesRates()">Save Fees &amp; Rates</button><button class="btn-submit" style="width:auto;background:#6c757d;" onclick="resetBranchFeesRates()">Reset to organisation defaults</button></div>
+              <div class="fc-actions" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-submit" style="width:auto" onclick="saveBranchFeesRates()">Save Fees &amp; Rates</button><button class="btn-submit" style="width:auto;background:#6c757d;" onclick="resetBranchFeesRates()">Reset to standard values</button></div>
             </div>
             <div class="fc-card">
               <h4>Extra Commission Staff (this branch)</h4>
-              <p class="fc-note">If you add any here, they replace the organisation-wide extra commission staff for this branch.</p>
+              <p class="fc-note">These apply to this branch only; the organisation-wide extra commission staff are not used here.</p>
               <div class="admin-grid">
                 <div class="form-group"><label>Role</label><select id="bsRuleRole"><option value="BRANCH_HEAD">Branch Head</option><option value="MEMBER_MANAGER">Branch Manager (member's manager)</option></select></div>
                 <div class="form-group"><label>Earns on</label><select id="bsRuleEvent"><option value="REGISTRATION">New member registration</option><option value="SAVING">Savings deposit</option><option value="WITHDRAWAL">Withdrawal approval</option></select></div>
@@ -846,6 +841,18 @@
           <div class="branch-panel" id="branchPanel_settings" style="display:none">
             <div class="bs-main-note" style="display:none;background:#f2f5f3;padding:14px;border-radius:8px;margin-bottom:12px;">COT MAIN BRANCH uses the organisation-wide settings and withdrawal dates.<br><button class="btn-submit" style="width:auto;margin-top:8px" onclick="document.querySelector('[onclick*=settingsTab]').click()">Open Settings</button></div>
             <p class="fc-note">Admin only. Settings for <b>this branch only</b>.</p>
+            <div class="fc-card bs-details">
+              <h4>Branch Details</h4>
+              <div class="admin-grid">
+                <div class="form-group"><label>Branch Name</label><input type="text" id="bdName"></div>
+                <div class="form-group"><label>Location</label><input type="text" id="bdLocation"></div>
+                <div class="form-group"><label>Branch Head (Membership No. / National ID)</label><input type="text" id="bdHead" placeholder="e.g. COT0010"><small id="bdHeadCurrent" style="color:#666"></small></div>
+                <div class="form-group"><label>Saving Duration (months)</label><input type="number" id="bdMonths" min="1" max="120" step="1" oninput="updateBranchEndHint()"></div>
+                <div class="form-group"><label>Start Date</label><input type="date" id="bdStart" oninput="updateBranchEndHint()"></div>
+              </div>
+              <small id="bdEnd" style="color:#666;display:block;margin-top:6px;"></small>
+              <div class="fc-actions" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-submit" style="width:auto" onclick="saveBranchDetails()">Save</button><button id="bdRemoveHead" class="btn-submit" style="width:auto;background:#6c757d;" onclick="setBranchHead('')">Remove Branch Head</button></div>
+            </div>
             <div class="fc-card">
               <h4>Withdrawal Dates</h4>
               <p class="fc-note" id="bsDatesStatus"></p>
@@ -3435,10 +3442,10 @@
       document.getElementById('bvStatSavings').innerText=commFmt(branchView.members.reduce((n,m)=>n+Number(m.savingsTotal||0),0));
       document.getElementById('bvStatLoans').innerText=commFmt(branchView.members.reduce((n,m)=>n+Number(m.loanBalance||0),0));
       document.getElementById('bvStatWallet').innerText=commFmt(branchView.managers.reduce((n,m)=>n+headEarned(m),0));
-      showBranchPanel(window.currentBranchPanel||'managers');
+      showBranchPanel(window.currentBranchPanel||'members');
     };
-    window.showBranchPanel=function(name){
-      { const okSet=(userRole==='admin'&&!!branchView.branch), okFines=((userRole==='admin'||userRole==='director')&&!!branchView.branch); if((name==='settings'||name==='rates')&&!okSet)name='managers'; if(name==='fines'&&!okFines)name='managers'; document.querySelectorAll('#branchDetailView [data-bp="settings"],#branchDetailView [data-bp="rates"]').forEach(sb=>sb.style.display=okSet?'':'none'); document.querySelectorAll('#branchDetailView [data-bp="fines"]').forEach(sb=>sb.style.display=okFines?'':'none'); }
+    window.showBranchPanel=function(name){if(!name||name==='managers')name='members';
+      { const okSet=(userRole==='admin'&&!!branchView.branch), okFines=((userRole==='admin'||userRole==='director')&&!!branchView.branch); if((name==='settings'||name==='rates')&&!okSet)name='members'; if(name==='fines'&&!okFines)name='members'; document.querySelectorAll('#branchDetailView [data-bp="settings"],#branchDetailView [data-bp="rates"]').forEach(sb=>sb.style.display=okSet?'':'none'); document.querySelectorAll('#branchDetailView [data-bp="fines"]').forEach(sb=>sb.style.display=okFines?'':'none'); }
       window.currentBranchPanel=name;
       document.querySelectorAll('#branchDetailView .branch-panel').forEach(p=>p.style.display='none');
       document.getElementById('branchPanel_'+name).style.display='';
@@ -3729,10 +3736,11 @@
     /* ===================== PER-BRANCH SETTINGS (Admin only) ===================== */
     const BS_NUM = id => { const v = document.getElementById(id).value.trim(); if (v === '') return null; const x = Number(v); return (Number.isFinite(x) && x >= 0) ? x : NaN; };
     async function renderBranchSettings() {
-      { const isMain = !!branchView.branch.isMain; document.querySelectorAll('#branchPanel_rates .fc-card, #branchPanel_settings .fc-card, #branchPanel_rates .fc-note, #branchPanel_settings .fc-note').forEach(c => c.style.display = isMain ? 'none' : ''); document.querySelectorAll('.bs-main-note').forEach(n => n.style.display = isMain ? '' : 'none'); if (isMain) return; }
+      fillBranchDetails();
+      { const isMain = !!branchView.branch.isMain; document.querySelectorAll('#branchPanel_rates .fc-card, #branchPanel_settings .fc-card:not(.bs-details), #branchPanel_rates .fc-note, #branchPanel_settings .fc-note').forEach(c => c.style.display = isMain ? 'none' : ''); document.querySelectorAll('.bs-main-note').forEach(n => n.style.display = isMain ? '' : 'none'); if (isMain) return; }
       await syncOrgSettings();
-      const id = branchView.id, bs = (await get(ref(db, `branches/${id}/settings`))).val() || {}, o = organisationSettings, sp = getSplitSettings(''), gc = getBranchHeadCommissionSettings('');
-      const put = (el, v, ph) => { const e = document.getElementById(el); if (!e) return; e.value = (v === undefined || v === null) ? '' : v; if (ph !== undefined) e.placeholder = 'Default: ' + ph; };
+      const id = branchView.id, bs = (await get(ref(db, `branches/${id}/settings`))).val() || {}, o = { registrationFee: 100, serviceFee: 50, withdrawalTransactionFee: 100 }, sp = { reg: { director: 20, branchHead: 50, admin: 30 }, wd: { director: 20, branchHead: 50, admin: 30 }, txCharge: 100 }, gc = { saving: { value: 0 } };
+      const put = (el, v, ph) => { const e = document.getElementById(el); if (!e) return; e.value = (v === undefined || v === null) ? '' : v; if (ph !== undefined) e.placeholder = 'Standard: ' + ph; };
       put('bsRegFee', bs.registrationFee, o.registrationFee ?? 100); put('bsServiceFee', bs.serviceFee, o.serviceFee ?? 50); put('bsWdFee', bs.withdrawalTransactionFee, o.withdrawalTransactionFee ?? 100);
       document.getElementById('bsCommType').value = bs.commSavingType || ''; put('bsCommValue', bs.commSavingValue, gc.saving.value);
       put('bsRegDir', bs.regSplitDirector, sp.reg.director); put('bsRegHead', bs.regSplitBranchHead, sp.reg.branchHead); put('bsRegAdmin', bs.regSplitAdmin, sp.reg.admin);
@@ -3742,8 +3750,42 @@
       document.getElementById('bsOpen').value = b.withdrawalStartDate || ''; document.getElementById('bsClose').value = b.withdrawalEndDate || '';
       document.getElementById('bsDatesStatus').innerText = b.withdrawalStartDate ? `Current: ${b.activeWithdrawalPeriodName || ''} (${b.withdrawalStartDate} to ${b.withdrawalEndDate})` : 'No withdrawal dates set for this branch.';
       const rules = Object.entries(bs.commissionRules || {});
-      document.getElementById('bsRulesBody').innerHTML = rules.length ? rules.map(([rid, r]) => `<tr><td>${esc((r.role === 'BRANCH_HEAD' ? 'Branch Head' : 'Branch Manager'))}</td><td>${esc(COMM_EVENT_LABELS[r.event] || r.event)}</td><td class="text-right">${esc(r.percent)}%</td><td><button class="btn-danger" onclick="deleteBranchRule('${rid}')">Delete</button></td></tr>`).join('') : '<tr><td colspan="4" class="empty-state">None. This branch uses the organisation-wide extra commission staff.</td></tr>';
+      document.getElementById('bsRulesBody').innerHTML = rules.length ? rules.map(([rid, r]) => `<tr><td>${esc((r.role === 'BRANCH_HEAD' ? 'Branch Head' : 'Branch Manager'))}</td><td>${esc(COMM_EVENT_LABELS[r.event] || r.event)}</td><td class="text-right">${esc(r.percent)}%</td><td><button class="btn-danger" onclick="deleteBranchRule('${rid}')">Delete</button></td></tr>`).join('') : '<tr><td colspan="4" class="empty-state">None added for this branch.</td></tr>';
     }
+    function fillBranchDetails() {
+      const g = id => document.getElementById(id); if (!g('bdName') || !branchView.branch) return;
+      const b = branchView.branch, h = (branchView.managers || [])[0];
+      g('bdName').value = b.name || ''; g('bdLocation').value = b.address || ''; g('bdHead').value = '';
+      g('bdHeadCurrent').innerText = 'Current Branch Head: ' + (h ? (h.name || h.username) : (b.headManagerUsername || 'Not assigned')) + '. Leave blank to keep.';
+      g('bdMonths').value = b.savingDurationMonths || ''; g('bdStart').value = b.savingStartDate || '';
+      g('bdRemoveHead').style.display = b.headManagerUsername ? '' : 'none';
+      updateBranchEndHint();
+    }
+    window.updateBranchEndHint = function () {
+      const m = Number(document.getElementById('bdMonths').value), s = document.getElementById('bdStart').value, e = document.getElementById('bdEnd'); if (!e) return;
+      if (!(m > 0) || !s) { e.innerText = ''; return; }
+      const dt = new Date(s + 'T00:00:00'), day = dt.getDate(); dt.setMonth(dt.getMonth() + m); if (dt.getDate() < day) dt.setDate(0);
+      e.innerText = 'Saving period ends on ' + dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0') + '.';
+    };
+    window.saveBranchDetails = async function () {
+      if (!canEditBranches()) { alert('Only Admin or Director can update branch details.'); return; }
+      const id = branchView.id; if (!id) return;
+      const v = k => document.getElementById(k).value.trim();
+      const name = v('bdName'), address = v('bdLocation'), headQ = v('bdHead'), monthsRaw = v('bdMonths'), start = v('bdStart');
+      if (!name || !address) { alert('Enter the branch name and location.'); return; }
+      let months = null;
+      if (monthsRaw !== '') { months = Number(monthsRaw); if (!Number.isInteger(months) || months < 1 || months > 120) { alert('Saving duration must be a whole number of months (1 to 120).'); return; } }
+      if (start && months === null) { alert('Enter the saving duration (months).'); return; }
+      if (months !== null && !start) { alert('Select the start date.'); return; }
+      let hm = null;
+      if (headQ) { hm = await findMemberByNationalId(headQ); if (!hm) { alert('No member found with: ' + headQ + '. Nothing was saved.'); return; } }
+      await update(ref(db, `branches/${id}`), { name, address, savingDurationMonths: months, savingStartDate: start || null });
+      let headMsg = '';
+      if (hm) { await makeBranchHead(id, hm.key, hm.data); headMsg = ` ${hm.data.name} is now the Branch Head.`; logAction(`${hm.data.name} is now the Branch Head of ${name}`, { branchId: id, type: 'BRANCH' }); }
+      logAction(`Branch "${name}" details updated`, { branchId: '__admin', type: 'BRANCH' });
+      alert('Branch details saved.' + headMsg);
+      openBranch(id);
+    };
     window.saveBranchFeesRates = async function () {
       if (userRole !== 'admin') { alert('Only the Admin can change branch settings.'); return; }
       const id = branchView.id; if (!id || branchView.branch.isMain) return;
@@ -3764,10 +3806,10 @@
     };
     window.resetBranchFeesRates = async function () {
       if (userRole !== 'admin') return; const id = branchView.id; if (!id || branchView.branch.isMain) return;
-      if (!confirm('Remove this branch\'s own fees and rates and use the organisation-wide values again?')) return;
+      if (!confirm('Remove this branch\'s own fees and rates and go back to the standard values?')) return;
       const keys = ['registrationFee', 'serviceFee', 'withdrawalTransactionFee', 'commSavingType', 'commSavingValue', 'regSplitDirector', 'regSplitBranchHead', 'regSplitAdmin', 'wdSplitDirector', 'wdSplitBranchHead', 'wdSplitAdmin', 'wdTxCharge'];
       const u = {}; keys.forEach(k => u[k] = null); await update(ref(db, `branches/${id}/settings`), u);
-      alert('Branch now uses the organisation-wide fees and rates.'); renderBranchSettings();
+      alert('Branch fees and rates reset to the standard values.'); renderBranchSettings();
     };
     window.saveBranchDates = async function () {
       if (userRole !== 'admin') { alert('Only the Admin can change branch settings.'); return; }
@@ -3886,8 +3928,10 @@
     }
     function scopedSettings(branchId) {
       const o = (window.branchSettingsCache || {})[branchId || ''];
-      if (!branchId || branchId === MAIN_BRANCH_ID || !o) return organisationSettings;
-      const out = { ...organisationSettings };
+      if (!branchId || branchId === MAIN_BRANCH_ID) return organisationSettings;
+      // Each non-main branch is independent: its own saved values over standard defaults, never the organisation-wide ones.
+      const out = { registrationFee: 100, serviceFee: 50, withdrawalTransactionFee: 100 };
+      if (!o) return out;
       Object.entries(o).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') out[k] = v; });
       return out;
     }
