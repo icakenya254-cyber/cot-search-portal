@@ -645,7 +645,7 @@
               </tr>
             </thead>
             <tbody id="savingsHistoryTableBody">
-              <tr><td colspan="4" class="empty-state">Loading saving history...</td></tr>
+              <tr><td colspan="5" class="empty-state">Loading saving history...</td></tr>
             </tbody>
           </table>
         </div>
@@ -1667,6 +1667,7 @@
                   dateTime: t.date,
                   memberName: m.name || m.nationalId || key,
                   amount: t.credit,
+                  account: t.account || (/Emergency/.test(t.desc||"") ? "Emergency" : /Development/.test(t.desc||"") ? "Development" : "General"),
                   note: t.note || t.desc || "—"
                 });
               }
@@ -1702,7 +1703,7 @@
     function renderSavingsHistoryTable(records) {
       const tbody = document.getElementById("savingsHistoryTableBody");
       if (!records || records.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="4" class="empty-state">No saving transactions recorded.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" class="empty-state">No saving transactions recorded.</td></tr>`;
         return;
       }
 
@@ -1710,6 +1711,7 @@
         <tr>
           <td>${r.dateTime.replace('T', ' ')}</td>
           <td><strong>${r.memberName}</strong></td>
+          <td>${r.account || "General"}</td>
           <td>KSh ${Number(r.amount).toFixed(2)}</td>
           <td>${r.note}</td>
         </tr>
@@ -1996,6 +1998,7 @@
       const amount = parseFloat(document.getElementById("savingsAmount").value);
       const dateTime = document.getElementById("savingsDateTime").value || getNowISOString();
       const note = document.getElementById("savingsNote").value.trim() || "—";
+      const acct = document.getElementById("savingsAccount")?.value || "General";
       if(userRole==='manager'&&(!isBranchHead||(window.memberBranchById?.[nationalId]??'')!==currentBranchId)){alert('You can only add savings for members in your branch.');return;}
 
       if (!nationalId) {
@@ -2010,38 +2013,22 @@
       }
 
       const m = match.data;
-      const regDue = !!m.registrationFeePending && !m.registrationFeeCharged;
-      let regFee = 0;
-      if (regDue) {
-        await syncOrgSettings();
-        regFee = Number(organisationSettings.registrationFee ?? 100) || 0;
-        if (regFee > 0 && amount <= regFee) { alert(`This member's first saving must be more than the registration fee of KES ${regFee.toLocaleString()}, because the fee is deducted from it.`); return; }
-      }
       m.savingsTotal = (m.savingsTotal || 0) + amount;
+      if (acct === "Emergency") m.emergencySavings = (m.emergencySavings || 0) + amount;
+      if (acct === "Development") m.developmentSavings = (m.developmentSavings || 0) + amount;
       if (!m.transactions) m.transactions = [];
 
       m.transactions.push({
         date: dateTime,
-        desc: "Savings Deposit",
+        desc: acct === "General" ? "Savings Deposit" : "Savings Deposit (" + acct + ")",
+        account: acct,
         note: note,
         debit: "-",
         credit: amount,
         balance: m.savingsTotal
       });
-      if (regDue) {
-        m.savingsTotal = Math.round((m.savingsTotal - regFee) * 100) / 100;
-        if (regFee > 0) m.transactions.push({ date: dateTime, desc: "Registration Fee", note: "Deducted from first saving", debit: regFee, credit: "-", balance: m.savingsTotal });
-        m.registrationFeeCharged = true; m.registrationFeePending = false; m.registrationFeeDeductedAt = getNowISOString();
-      }
 
       await set(ref(db, `members/${match.key}`), m);
-      if (regDue && regFee > 0) {
-        try {
-          await syncOrgSettings();
-          await createCommissionRequest('REG', regFee, { sourceId: String(m.createdAt || match.key), memberKey: match.key, branchId: m.branchId || '', label: `${m.name || ''} (${m.nationalId || ''})` });
-          await creditExtraCommissions('REGISTRATION', regFee, { memberName: `${m.name || ''} (${m.nationalId || ''})`, branchId: m.branchId || '', managerUsername: m.managerUsername || '' });
-        } catch (regErr) { console.warn("Registration commission failed", regErr); }
-      }
       try {
         await syncOrgSettings();
         const sc = getBranchHeadCommissionSettings().saving;
@@ -2051,7 +2038,7 @@
         }
         await creditExtraCommissions('SAVING', amount, {memberName:m.name||m.nationalId, branchId:m.branchId||'', managerUsername:m.managerUsername||''});
       } catch (commErr) { console.warn("Savings commission failed", commErr); }
-      alert(`Successfully recorded saving deposit of KES ${amount.toLocaleString()} for ${m.name || m.nationalId}` + (regDue && regFee > 0 ? `\nRegistration fee of KES ${regFee.toLocaleString()} was deducted from this first saving and the registration commission has been credited.` : ''));
+      alert(`Successfully recorded saving deposit of KES ${amount.toLocaleString()} for ${m.name || m.nationalId}`);
       logAction(`Savings deposit of KES ${amount.toLocaleString()} recorded for ${m.name || m.nationalId}`,{branchId:m.branchId||'',memberKey:match.key,type:'SAVING',memberText:`A savings deposit of KES ${amount.toLocaleString()} was recorded on your account.`});
       if(userRole==='manager')fetchManagerMembers();
       
@@ -2611,7 +2598,6 @@
       const reqData=reqSnap.val();
       if(reqData.status!=="Pending"){alert("Only pending withdrawal requests can be approved.");return;}
       if(userRole==='manager'&&(!isBranchHead||(reqData.branchId||MAIN_BRANCH_ID)!==currentBranchId)){alert('Only the Branch Head of this branch can approve this withdrawal.');return;}
-      if(userRole!=='manager'){const hu=await resolveBranchHead(reqData.branchId||'');if(hu){alert('This withdrawal must be approved by the Branch Head of its branch. The commission is only credited after the Branch Head approves.');return;}}
       const memberRef=ref(db,`members/${memberKey}`),memberSnap=await get(memberRef);
       if(!memberSnap.exists()){alert("Member record was not found.");return;}
       const m=memberSnap.val(),requested=Number(reqData.amount||amount||0),savings=Number(m.savingsTotal||0),loanDue=Number(m.loanBalance||0),available=Math.max(0,savings-loanDue);
@@ -2692,7 +2678,6 @@
         loanBalance: 0,
         status: "Active",
         createdAt: registrationTimestamp,
-        registrationFeePending: true,
         managerUsername: userRole==='manager' ? currentManagerUsername : 'admin',
         branchId: (userRole==='manager' ? currentBranchId : (document.getElementById('newMemberBranch')?.value||''))
       });
@@ -2703,11 +2688,12 @@
       let regCommissionPaid = 0;
       try {
         const newBranchId = (userRole==='manager' ? currentBranchId : (document.getElementById('newMemberBranch')?.value||''));
-        /* Registration commission is no longer paid here: it is credited when the member's first saving is recorded and the registration fee is deducted from it. */
-        regCommissionPaid = 0;
+        await createCommissionRequest('REG', registrationFeeAmount, {sourceId:String(registrationTimestamp), memberKey:dbKey, branchId:newBranchId, label:`${name} (${nationalId})`});
+        regCommissionPaid = registrationFeeAmount;
+        await creditExtraCommissions('REGISTRATION', registrationFeeAmount, {memberName:`${name} (${nationalId})`, branchId:newBranchId, managerUsername:userRole==='manager'?currentManagerUsername:'admin'});
       } catch (commErr) { console.warn("Registration commission failed", commErr); }
 
-      alert(`Member ${name} (${nationalId}) registered successfully!` + (newMemNo ? `\nMembership No: ${newMemNo}` : '') + `\nThe registration fee (KES ${registrationFeeAmount.toLocaleString()}) will be deducted from the member's first saving, and the registration commission is credited then.`);
+      alert(`Member ${name} (${nationalId}) registered successfully!` + (newMemNo ? `\nMembership No: ${newMemNo}` : '') + (regCommissionPaid > 0 ? `\nRegistration commission request sent to the Director for acceptance.` : ''));
       logAction(`New member registered: ${name} (${nationalId})`,{branchId:userRole==='manager'?currentBranchId:(document.getElementById('newMemberBranch')?.value||''),type:'MEMBER'});
       closeAddMemberModal();
       document.getElementById("addMemberForm").reset();
@@ -3206,31 +3192,16 @@
       const list=Object.entries(nSnap.exists()?nSnap.val():{}).map(([id,n])=>({id,...n})).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
       const reads=rSnap.exists()?rSnap.val():{},unread=list.filter(n=>!reads[n.id]);
       const badge=document.getElementById('notifBadge');
-      if(badge){badge.innerText=unread.length;badge.style.display=unread.length?'inline-block':'none';}
+      if(badge){badge.innerText=unread.length;badge.style.display=unread.length&&mode!=='tab'?'inline-block':'none';}
       const box=document.getElementById('memberNotificationsList');
-      if(box)box.innerHTML=list.length?`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><small style="color:#666">${unread.length} unread of ${list.length}</small><button class="btn-submit" style="width:auto;margin:0;padding:6px 12px" onclick="markAllNotificationsRead()"${unread.length?'':' disabled'}>Mark all as read</button></div>`+list.map(n=>notifRowHtml(n,!!reads[n.id])).join(''):'<p class="empty-state">No notifications yet.</p>';
+      if(box)box.innerHTML=list.length?list.map(notifCardHtml).join(''):'<p class="empty-state">No notifications yet.</p>';
+      if(mode==='tab'&&unread.length)await markNotificationsRead(unread.map(n=>n.id));
       if(mode==='login'&&unread.length){
         alertedNotificationIds=unread.map(n=>n.id);
         document.getElementById('notificationAlertBody').innerHTML=unread.slice(0,3).map(notifCardHtml).join('')+(unread.length>3?`<p style="color:#666">+ ${unread.length-3} more in your Notifications tab.</p>`:'');
         document.getElementById('notificationAlertModal').style.display='flex';
       }
     }
-    function notifRowHtml(n,isRead){
-      return `<div style="margin-bottom:12px;${isRead?'':'border-left:4px solid #f39c12;padding-left:8px;background:#fffaf0;border-radius:6px;'}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0 6px"><span class="badge ${isRead?'badge-credit':'badge-pending'}">${isRead?'Read':'Unread'}</span><button class="btn-submit" style="width:auto;margin:0;padding:4px 10px;font-size:.78rem;${isRead?'background:#6c757d;':''}" onclick="toggleNotificationRead('${esc(n.id)}',${isRead?'false':'true'})">${isRead?'Mark as unread':'Mark as read'}</button></div>${notifCardHtml(n)}</div>`;
-    }
-    window.toggleNotificationRead=async function(id,makeRead){
-      if(!currentLoggedInMemberKey)return;
-      const r=ref(db,`notificationReads/${currentLoggedInMemberKey}/${id}`);
-      if(makeRead)await set(r,true);else await remove(r);
-      await loadMemberNotifications('toggle');
-    };
-    window.markAllNotificationsRead=async function(){
-      if(!currentLoggedInMemberKey)return;
-      const [nSnap,rSnap]=await Promise.all([get(ref(db,`notifications/${currentLoggedInMemberKey}`)),get(ref(db,`notificationReads/${currentLoggedInMemberKey}`))]);
-      const reads=rSnap.exists()?rSnap.val():{};
-      await markNotificationsRead(Object.keys(nSnap.exists()?nSnap.val():{}).filter(id=>!reads[id]));
-      await loadMemberNotifications('toggle');
-    };
     async function markNotificationsRead(ids){
       await Promise.all(ids.map(id=>set(ref(db,`notificationReads/${currentLoggedInMemberKey}/${id}`),true)));
       const badge=document.getElementById('notifBadge');if(badge)badge.style.display='none';
@@ -4480,41 +4451,30 @@
       const active=fines.filter(f=>f.status!=='Voided'),pendingFines=active.filter(f=>!f.distributedPeriodId);
       const finesTotal=active.reduce((n,f)=>n+Number(f.amount||0),0),finesPending=pendingFines.reduce((n,f)=>n+Number(f.amount||0),0);
       const interestPending=Math.max(0,interestTotal-ledger.interestDistributed);
-      /* Members' share of CLOSED investments' profit: shared equally with the withdrawing members' payout (not credited before withdrawal). */
-      let investPending=0;const investItems=[];
-      try{
-        const iS=await get(ref(db,'investments')),totalMembers=Object.keys(mS.exists()?mS.val():{}).length||1;
-        Object.entries(iS.exists()?iS.val():{}).forEach(([iid,iv])=>{
-          if(!/closed/i.test(String((iv&&iv.status)||''))||!(Number(iv.membersShare)>0)||(iv.distributed&&iv.distributed[poolId]))return;
-          const a=r2(Number(iv.membersShare)*members.length/totalMembers);
-          if(a>0){investPending=r2(investPending+a);investItems.push({id:iid,amount:a});}
-        });
-      }catch(ie){console.warn('Investment profit not loaded',ie);}
       const newPool=r2(interestPending+finesPending),deduction=r2(newPool*ledger.deductionPct/100),net=r2(newPool-deduction);
-      const distributable=r2(net+investPending+ledger.carryForward),count=members.length,share=count?Math.floor(distributable/count*100)/100:0;
-      return {ledger,fines,pendingFines,investPending,investItems,finesTotal,finesPending,interestTotal,interestPending,newPool,deduction,net,carry:ledger.carryForward,distributable,count,share,pct:ledger.deductionPct};
+      const distributable=r2(net+ledger.carryForward),count=members.length,share=count?Math.floor(distributable/count*100)/100:0;
+      return {ledger,fines,pendingFines,finesTotal,finesPending,interestTotal,interestPending,newPool,deduction,net,carry:ledger.carryForward,distributable,count,share,pct:ledger.deductionPct};
     }
     function poolPreviewHtml(pool,withdrawers){
       if(!pool||pool.distributable<=0)return '';
-      return `<hr style="margin:8px 0;border:0;border-top:1px solid #cfd8dc"><b>Interest &amp; fines top-up</b><br>Interest earned + fines: <b>${notifFmt(pool.newPool)}</b><br>Deducted (${pool.pct}%): <b>${notifFmt(pool.deduction)}</b>${pool.investPending>0?`<br>Profit from closed investments (members' share): <b>${notifFmt(pool.investPending)}</b>`:''}${pool.carry>0?`<br>Carried forward from earlier: <b>${notifFmt(pool.carry)}</b>`:''}<br>Shared equally among <b>${pool.count}</b> branch member(s): <b>${notifFmt(pool.share)}</b> each<br>Added to <b>${withdrawers}</b> withdrawing member(s): <b>${notifFmt(r2(pool.share*withdrawers))}</b>`;
+      return `<hr style="margin:8px 0;border:0;border-top:1px solid #cfd8dc"><b>Interest &amp; fines top-up</b><br>Interest earned + fines: <b>${notifFmt(pool.newPool)}</b><br>Deducted (${pool.pct}%): <b>${notifFmt(pool.deduction)}</b>${pool.carry>0?`<br>Carried forward from earlier: <b>${notifFmt(pool.carry)}</b>`:''}<br>Shared equally among <b>${pool.count}</b> branch member(s): <b>${notifFmt(pool.share)}</b> each<br>Added to <b>${withdrawers}</b> withdrawing member(s): <b>${notifFmt(r2(pool.share*withdrawers))}</b>`;
     }
     async function recordPoolDistribution(p,pool,shareEach,withdrawers,paidOut,now){
       if(pool.distributable<=0&&pool.newPool<=0)return;
       const upd={};
       pool.pendingFines.forEach(f=>{upd[`fines/${f.id}/distributedPeriodId`]=p.periodId;upd[`fines/${f.id}/distributedAt`]=now;});
-      (pool.investItems||[]).forEach(it=>{upd[`investments/${it.id}/distributed/${p.poolId}`]={periodId:p.periodId,at:now,amount:it.amount};});
       upd[`poolLedger/${p.poolId}/interestDistributed`]=r2(pool.ledger.interestDistributed+pool.interestPending);
       upd[`poolLedger/${p.poolId}/carryForward`]=r2(pool.distributable-paidOut);
       upd[`poolLedger/${p.poolId}/retainedTotal`]=r2(pool.ledger.retainedTotal+pool.deduction);
       upd[`poolLedger/${p.poolId}/paidTotal`]=r2(pool.ledger.paidTotal+paidOut);
-      upd[`poolDistributions/${p.poolId}/${p.periodId}_${Date.now()}`]={periodId:p.periodId,periodName:p.label,at:now,by:currentManagerUsername||userRole||'',interest:r2(pool.interestPending),fines:r2(pool.finesPending),investment:r2(pool.investPending||0),deductionPct:pool.pct,deduction:pool.deduction,carriedIn:pool.carry,shared:pool.distributable,members:pool.count,sharePerMember:shareEach,withdrawingMembers:withdrawers,paidOut,carriedOut:r2(pool.distributable-paidOut)};
+      upd[`poolDistributions/${p.poolId}/${p.periodId}_${Date.now()}`]={periodId:p.periodId,periodName:p.label,at:now,by:currentManagerUsername||userRole||'',interest:r2(pool.interestPending),fines:r2(pool.finesPending),deductionPct:pool.pct,deduction:pool.deduction,carriedIn:pool.carry,shared:pool.distributable,members:pool.count,sharePerMember:shareEach,withdrawingMembers:withdrawers,paidOut,carriedOut:r2(pool.distributable-paidOut)};
       await update(ref(db),upd);
     }
     window.loadBranchFines=async function(){
       if(userRole!=='manager'||!isBranchHead)return;
       const dEl=document.getElementById('bFineDate');if(dEl&&!dEl.value)dEl.value=new Date().toISOString().slice(0,10);
       const pool=await computeBranchPool(currentBranchId),set_=(id,v)=>{const e=document.getElementById(id);if(e)e.innerText=v;};
-      set_('bFinesTotal',commFmt(pool.finesTotal));set_('bFinesInterest',commFmt(pool.interestTotal));set_('bFinesPool',commFmt(pool.newPool+pool.carry+(pool.investPending||0)));set_('bFinesPaid',commFmt(pool.ledger.paidTotal));set_('bFinesRetained',commFmt(pool.ledger.retainedTotal));
+      set_('bFinesTotal',commFmt(pool.finesTotal));set_('bFinesInterest',commFmt(pool.interestTotal));set_('bFinesPool',commFmt(pool.newPool+pool.carry));set_('bFinesPaid',commFmt(pool.ledger.paidTotal));set_('bFinesRetained',commFmt(pool.ledger.retainedTotal));
       const pe=document.getElementById('bFineDeductPct');if(pe&&document.activeElement!==pe)pe.value=pool.pct;
       const pv=document.getElementById('bFinesPreview');
       if(pv)pv.innerHTML=pool.distributable>0?`If a withdrawal period were approved now: interest + fines of <b>${commFmt(pool.newPool)}</b>, less ${pool.pct}% (<b>${commFmt(pool.deduction)}</b>)${pool.carry>0?`, plus <b>${commFmt(pool.carry)}</b> carried forward`:''}, leaves <b>${commFmt(pool.distributable)}</b> to share equally among <b>${pool.count}</b> member(s) = <b>${commFmt(pool.share)}</b> each, added to each member who withdraws.`:'Nothing is waiting to be distributed yet.';
@@ -4854,30 +4814,63 @@
     const pick=v=>{v=v.trim().toLowerCase();return members().find(([,m])=>[m.name,String(m.nationalId),`${m.name} (${m.nationalId})`].some(x=>String(x).toLowerCase()===v));};
     const search=`<input class="lf-q" list="lfList" placeholder="Search member by name or ID">`;
     const list=()=>`<datalist id="lfList">${members().map(([,m])=>`<option value="${esc(m.name)} (${esc(m.nationalId)})">`).join('')}</datalist>`;
+    const gen=m=>Math.max(0,Number(m.savingsTotal||0)-Number(m.emergencySavings||0)-Number(m.developmentSavings||0));
     const guard=f=>async(...a)=>{try{await f(...a)}catch(e){alert('Loan action failed: '+e.message)}};
 
     function appForm(box,self,done){
       box.innerHTML=`<div class="lf-card"><h3>LOAN APPLICATION FORM</h3>
       <h4>Step 1: Search &amp; Select Member</h4>${self?`<p>${esc(currentLoggedInMemberData?.name)} (${esc(currentLoggedInMemberData?.nationalId)})</p>`:search+list()}
-      <h4>Step 2: Loan Amount Requested</h4><input class="lf-a" type="number" min="1" placeholder="Amount (KES)"><input class="lf-r" type="range" min="0" max="0" step="100" value="0"><small class="lf-cap"></small>
+      <h4>Step 2: Loan Amount Requested</h4><input class="lf-a" type="number" min="1" placeholder="Amount (KES)"><input class="lf-r" type="range" min="0" max="0" step="100" value="0"><small class="lf-cap"></small><div class="lf-g"></div>
       <h4>Step 3: Duration / Repayment Term</h4><select class="lf-d">${S.tiers.map(([d])=>`<option value="${d}">${d} days (${r2(d/30)} months)</option>`).join('')}</select>
       <h4>Calculated Results</h4><div class="lf-out"></div>
-      <label><input type="checkbox" class="lf-ok"> I agree to the Credit Check Authorization, Terms of Service, and Privacy Policy.</label><button class="btn-submit">Submit Application</button></div>`;
+      <label><input type="checkbox" class="lf-ok"> I agree to the Credit Check Authorization, Terms of Service, and Privacy Policy.</label><button class="btn-submit">Submit Application</button></div><div class="lf-gp"></div>`;
       const q=s=>box.querySelector(s),a=q('.lf-a'),r=q('.lf-r'),d=q('.lf-d');const cfg=()=>{const k=self?currentLoggedInMemberKey:(pick(q('.lf-q').value)||[])[0];return LS[(M[k]||{}).branchId||'main']||S;};
       const calc=()=>{const p=+a.value||0,n=+d.value,rt=rate(n,cfg().tiers),i=r2(p*rt/100),fee=cfg().fee??50,t=p+i+fee;
         q('.lf-out').innerHTML=`Interest Rate: <b>${rt}% for ${n} days</b><br>Estimated Interest: <b>${money(i)}</b><br>Service Fee: <b>${money(fee)}</b><br>Total Loan Due: <b>${money(t)}</b><br>Monthly Installment: <b>${money(t/Math.max(1,Math.ceil(n/30)))}</b><br>Due Date: <b>${due(day(new Date()),n)}</b>`;};
       a.oninput=()=>{r.value=a.value;calc()};r.oninput=()=>{a.value=r.value;calc()};d.onchange=calc;calc();
-      const lim=()=>{const h=self?[currentLoggedInMemberKey]:pick(q('.lf-q').value);return h?Math.floor(.8*Number((M[h[0]]||{}).savingsTotal||0)):0;};
-      const cap=()=>{const c=lim();a.max=r.max=c;if(c&&+a.value>c)a.value=r.value=c;q('.lf-cap').textContent=c>0?`Limit: KES ${c.toLocaleString()} (80% of total savings).`:'Select a member. The loan limit is 80% of total savings.';calc();};
+      const lim=()=>{const h=self?[currentLoggedInMemberKey]:pick(q('.lf-q').value);return h?Math.floor(.8*gen(M[h[0]]||{})):0;};
+      const G={};
+      const guiOld=()=>{const c=lim(),ex=Math.max(0,r2((+a.value||0)-c)),box=q('.lf-g');
+        if(ex<=0||!c){box.innerHTML='';Object.keys(G).forEach(k=>delete G[k]);return;}
+        const me=self?currentLoggedInMemberKey:(pick(q('.lf-q').value)||[])[0],br=(M[me]||{}).branchId||'';
+        const pool=Object.entries(M).filter(([k,m])=>k!==me&&(m.branchId||'')===br),got=r2(Object.values(G).reduce((n,g)=>n+(+g.amount||0),0));
+        box.innerHTML=`<p><b>Amount above your limit: ${money(ex)}.</b> Ask member(s) from your group to guarantee it.</p><datalist id="lfGl">${pool.map(([k,m])=>`<option value="${esc(m.name)} (${esc(m.nationalId)})">`).join('')}</datalist><input class="lf-gq" list="lfGl" placeholder="Search guarantor by name or ID"><div>${Object.entries(G).map(([k,g])=>`<span class="im-chip">${esc(g.name)}: <input type="number" min="1" class="lf-ga" data-k="${k}" value="${g.amount}" style="width:110px"> <b data-x="${k}">&times;</b></span>`).join('')}</div><small>Guaranteed ${money(got)} of ${money(ex)}</small>`;
+        box.querySelector('.lf-gq').onchange=e=>{const v=e.target.value.trim().toLowerCase(),h=pool.find(([k,m])=>[`${m.name} (${m.nationalId})`,m.name,String(m.nationalId)].some(x=>String(x).toLowerCase()===v));if(h&&!G[h[0]]){G[h[0]]={name:h[1].name,amount:Math.max(0,r2(ex-got))};gui();}};
+        box.querySelectorAll('.lf-ga').forEach(i=>i.onchange=()=>{G[i.dataset.k].amount=+i.value||0;gui();});
+        box.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{delete G[b.dataset.x];gui();});};
+      const sumG=()=>r2(Object.values(G).reduce((n,g)=>n+(+g.amount||0),0)),excess=()=>Math.max(0,r2((+a.value||0)-lim()));
+      const gui=()=>{const ex=excess(),box2=q('.lf-g');if(ex<=0||!lim()){Object.keys(G).forEach(k=>delete G[k]);box2.innerHTML='';return;}
+        box2.innerHTML=`<p><b>Amount above your limit: ${money(ex)}.</b> Guarantors added: ${money(sumG())} of ${money(ex)}.</p><button class="lf-gb" type="button">${Object.keys(G).length?'Change guarantors':'Add guarantors'}</button>`;box2.querySelector('.lf-gb').onclick=()=>openG();};
+      const openG=()=>{
+        const ex=excess();if(ex<=0)return;
+        const me=self?currentLoggedInMemberKey:(pick(q('.lf-q').value)||[])[0];if(!me){alert('Select a member first.');return;}
+        const br=(M[me]||{}).branchId||'',pool=Object.entries(M).filter(([k,m])=>k!==me&&(m.branchId||'')===br),draft={};Object.entries(G).forEach(([k,g])=>draft[k]={...g});
+        const card=q('.lf-card'),gp=q('.lf-gp');card.style.display='none';
+        gp.innerHTML=`<div class="pf-wrap" data-title="LOAN GUARANTEE FORM"><p>Your loan needs guarantee of <b>${money(ex)}</b>. Add member(s) from your branch until the amount is covered.</p><label>Guarantor name (my branch only)</label><datalist id="gpM">${pool.map(([k,m])=>`<option value="${esc(m.name)} (${esc(m.nationalId)})">`).join('')}</datalist><input class="gp-n" list="gpM" placeholder="Search by name or ID"><label>Amount requested (KES)</label><input class="gp-a" type="number" min="1" step="any"><button class="gp-add" type="button">Add Row</button><div class="gp-t"></div><button class="btn-submit gp-save" type="button" disabled>Save</button> <button class="gp-x" type="button">Cancel</button></div>`;
+        modal(`<p>Loan amount: <b>${money(+a.value)}</b><br>Duration: <b>${d.value} days</b><br>Limit without guarantor: <b>${money(lim())}</b><br>Needs guarantee: <b>${money(ex)}</b></p>`);
+        const g=c=>gp.querySelector(c),tot=()=>r2(Object.values(draft).reduce((n,x)=>n+x.amount,0));
+        const draw=()=>{g('.gp-t').innerHTML=`<table><tr><th>Guarantor</th><th>Amount</th><th></th></tr>${Object.entries(draft).map(([k,x])=>`<tr><td>${esc(x.name)}</td><td>${money(x.amount)}</td><td><button type="button" data-rm="${k}">Remove</button></td></tr>`).join('')}</table><p>Requested ${money(tot())} of ${money(ex)}</p>`;g('.gp-save').disabled=Math.abs(tot()-ex)>.01;g('.gp-t').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{delete draft[b.dataset.rm];draw();});};
+        const close=()=>{gp.innerHTML='';card.style.display='';gui();};
+        g('.gp-add').onclick=()=>{const v=g('.gp-n').value.trim().toLowerCase(),h=pool.find(([k,m])=>[`${m.name} (${m.nationalId})`,m.name,String(m.nationalId)].some(x=>String(x).toLowerCase()===v)),amt=r2(+g('.gp-a').value);
+          if(!h){alert('Choose a member from your branch list.');return;}if(draft[h[0]]){alert('This member is already added.');return;}
+          if(!(amt>0)||r2(tot()+amt)>ex+.001){alert('Enter an amount that does not exceed the amount still needed.');return;}
+          draft[h[0]]={name:h[1].name,amount:amt};g('.gp-n').value='';g('.gp-a').value='';draw();};
+        g('.gp-save').onclick=()=>{Object.keys(G).forEach(k=>delete G[k]);Object.entries(draft).forEach(([k,x])=>G[k]=x);close();};
+        g('.gp-x').onclick=close;draw();};
+      const cap=()=>{const c=lim();r.max=c;q('.lf-cap').textContent=c>0?`Limit without a guarantor: KES ${c.toLocaleString()} (80% of general savings). Above this, member(s) from your group must guarantee the extra amount.`:'Select a member. The limit is 80% of general savings; the extra needs guarantors.';calc();gui();};
+      a.addEventListener('input',gui);r.addEventListener('input',gui);
+      const jump=()=>{if(excess()>0&&lim()&&Math.abs(sumG()-excess())>.01)openG();};a.addEventListener('change',jump);r.addEventListener('change',jump);
       if(!self)q('.lf-q').oninput=cap;cap();
       q('button').onclick=guard(async()=>{
         const hit=self?[currentLoggedInMemberKey,currentLoggedInMemberData]:pick(q('.lf-q').value), p=+a.value;
         if(!hit||!(p>0)||!q('.lf-ok').checked){alert('Select a member, enter a loan amount and accept the terms.');return;}
-        const saved=Number((await get(ref(db,'members/'+hit[0]+'/savingsTotal'))).val()||0);
-        if(p>.8*saved){alert(`A loan cannot be more than 80% of total savings (KES ${Math.floor(.8*saved).toLocaleString()}).`);return;}
+        const fresh=(await get(ref(db,'members/'+hit[0]))).val()||{},ex=Math.max(0,r2(p-Math.floor(.8*gen(fresh)))),gs=Object.entries(G),gmap={};
+                gs.forEach(([k,g])=>{gmap[k]={name:g.name,amount:r2(+g.amount),status:'Pending'};});
+        if(ex>0&&Math.abs(r2(gs.reduce((n,[,g])=>n+(+g.amount||0),0))-ex)>.01){alert('Your loan needs guarantor(s) covering the amount above your limit. Please add them first.');openG();return;}
         q('button').disabled=true;
         const id=await window.__nextId('LN','loan');
-        await set(ref(db,'loanRequests/'+id),{memberKey:hit[0],name:hit[1].name,nationalId:hit[1].nationalId,branchId:hit[1].branchId||'',amount:p,days:+d.value,fee:cfg().fee??50,tiers:cfg().tiers,status:'Pending Branch Review',created:day(new Date())});
+        await set(ref(db,'loanRequests/'+id),{memberKey:hit[0],name:hit[1].name,nationalId:hit[1].nationalId,branchId:hit[1].branchId||'',amount:p,days:+d.value,fee:cfg().fee??50,tiers:cfg().tiers,status:ex>0?'Pending Guarantors':'Pending Branch Review',guarantors:ex>0?gmap:null,excess:ex,created:day(new Date())});
+          for(const [k,g] of Object.entries(gmap))await notify(k,`GR_${id}_${k}`,'Loan guarantee request',`${hit[1].name} has asked you to guarantee ${money(g.amount)} of loan ${id} (${money(p)}). Open Loans > Guarantee to accept or reject.`,'GUARANTEE_REQUEST');
         alert('Application '+id+' sent for Branch Head review.');done();
       });
     }
@@ -4898,10 +4891,18 @@
       if(what==='accept'&&dir()&&confirm(`Activate ${id} for ${l.name}?`)&&await move(id,'Pending Director Acceptance','Active',{disbursed:day(new Date()),repaid:0,charged:0}))await post(l.memberKey,[['Loan Issued',l.amount]]);
     }
 
+    const ICO={Accepted:'&#10004;',Declined:'&#10006;',Pending:'&#9203;'},COL={Accepted:'#1b7a3d',Declined:'#c0392b',Pending:'#b7791f'};
+    function progress(l){
+      const st=l.status,gs=Object.values(l.guarantors||{}),acc=gs.filter(g=>g.status==='Accepted').length;
+      const bh=st==='Rejected'?['Rejected','Declined']:['Pending Director Acceptance','Active','Repaid'].includes(st)?['Approved','Accepted']:st==='Pending Branch Review'?['Pending approval','Pending']:['Waiting for guarantors','Pending'];
+      const dr=['Active','Repaid'].includes(st)?['Accepted','Accepted']:st==='Pending Director Acceptance'?['Pending acceptance','Pending']:st==='Rejected'?['-','Pending']:['Waiting','Pending'];
+      const line=(n,t,c)=>`<br><small style="color:${COL[c]}">${ICO[c]} ${n}: ${t}</small>`;
+      return (gs.length?`<br><small><b>Guarantors ${acc}/${gs.length} accepted</b></small>`+gs.map(g=>`<br><small style="color:${COL[g.status]}">${ICO[g.status]} ${esc(g.name)} (${money(g.amount)}): ${g.status}</small>`).join(''):'')+line('Branch Head',bh[0],bh[1])+line('Director',dr[0],dr[1]);
+    }
     function table(box){
       const self=!head()&&!dir();
       const rows=mine().reverse().map(([id,l])=>{const b=head()&&l.status==='Pending Branch Review'?`<button data-a="ok" data-id="${id}">Approve</button> <button data-a="no" data-id="${id}">Reject</button>`:dir()&&l.status==='Pending Director Acceptance'?`<button data-a="accept" data-id="${id}">Accept</button>`:'';
-        return `<tr><td>${id}</td><td>${esc(l.name)}</td><td>${l.approved||l.disbursed?money(l.amount):'Requested '+money(l.amount)}</td><td>${l.disbursed||'-'}</td><td>${money(l.repaid)}</td><td>${money(owed(l))}</td><td>${esc(l.status)}${l.note?'<br><small>'+esc(l.note)+'</small>':''} ${b}</td></tr>`;}).join('');
+        return `<tr><td>${id}</td><td>${esc(l.name)}</td><td>${l.approved||l.disbursed?money(l.amount):'Requested '+money(l.amount)}</td><td>${l.disbursed||'-'}</td><td>${money(l.repaid)}</td><td>${money(owed(l))}</td><td>${esc(l.status)}${l.note?'<br><small>'+esc(l.note)+'</small>':''}${progress(l)} ${b}</td></tr>`;}).join('');
       const act_=mine().map(x=>x[1]).filter(l=>l.disbursed);
       box.innerHTML=`<p>Total disbursed: <b>${money(act_.reduce((n,l)=>n+l.amount,0))}</b>. Outstanding: <b>${money(act_.reduce((n,l)=>n+owed(l),0))}</b></p>${self?'':'<button class="btn-submit lf-new">+ New Loan</button>'}
       <div style="overflow-x:auto"><table><thead><tr>${['Loan ID','Member Name','Approved Amount','Disbursed Date','Amount Repaid','Outstanding Balance','Status'].map(h=>`<th>${h}</th>`).join('')}</tr><tr>${'<th><input class="lf-f" placeholder="Filter"></th>'.repeat(7)}</tr></thead><tbody>${rows||'<tr><td colspan="7">No loans yet.</td></tr>'}</tbody></table></div>`;
@@ -4928,20 +4929,75 @@
             if(l.repaid>=total)l.status='Repaid';l.log={...l.log,[Date.now()]:{id:lp,date:day(new Date()),amount:p}};return l;});
           if(!out.committed){alert('The balance changed. Please try again.');return;}
           await post(hit[0],[...(add>0?[['Loan Interest Charged',add]]:[]),['Loan Repayment',p,true]]);
+          {const bal=Math.max(0,r2(owed(L[i])-p));for(const [gk,g] of Object.entries(L[i].guarantors||{})){if(g.status==='Accepted')try{await notify(gk,`GP_${i}_${Date.now()}`,'Loan payment received',`${L[i].name} paid ${money(p)} on loan ${i}, which you guarantee. Loan balance: ${money(bal)}.`,'GUARANTEE_PAYMENT');}catch(e){}}}
           await render(box.closest('.lf-root'));
         });
       };
     }
 
+    function notify(k,id,title,message,type){return set(ref(db,`notifications/${k}/${id}`),{type,title,message,createdAt:getNowISOString()});}
+    const nb=notifCardHtml;
+    notifCardHtml=function(n){if(n.type==='GUARANTEE_REQUEST'||n.type==='GUARANTEE_PAYMENT')return `<div style="border:1px solid #c8e6c9;border-left:5px solid var(--primary-color);border-radius:8px;padding:14px;margin-bottom:12px;background:#fff"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><strong>${esc(n.title)}</strong><small style="color:#777">${esc(String(n.createdAt||'').replace('T',' '))}</small></div><p style="margin:8px 0">${esc(n.message)}</p></div>`;return nb(n);};
+    function modal(html){const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px';d.innerHTML=`<div class="pf-wrap" data-title="LOAN DETAILS" style="width:100%;max-width:460px;background:#fff;margin:0">${html}<button class="btn-submit lm-ok">OK</button></div>`;document.body.appendChild(d);d.querySelector('.lm-ok').onclick=()=>d.remove();}
+    function gform(box,back){
+      const me=currentLoggedInMemberKey,br=(M[me]||{}).branchId||'';
+      const need=Object.entries(L).filter(([,l])=>l.memberKey===me&&l.status==='Pending Guarantors'&&!Object.keys(l.guarantors||{}).length);
+      const pool=Object.entries(M).filter(([k,m])=>k!==me&&(m.branchId||'')===br);
+      let id='',rows={};
+      box.innerHTML=`<div class="pf-wrap" data-title="LOAN GUARANTEE FORM"><label>Available loans requiring guarantee</label><select class="gf-l"><option value="">Select a loan</option>${need.map(([k,l])=>`<option value="${k}">${k} - ${money(l.amount)} (guarantee needed ${money(l.excess)})</option>`).join('')}</select>${need.length?'':'<p>You have no loans waiting for guarantors.</p>'}
+      <div class="gf-r" hidden><label>Guarantor name (my branch only)</label><datalist id="gfM">${pool.map(([k,m])=>`<option value="${esc(m.name)} (${esc(m.nationalId)})">`).join('')}</datalist><input class="gf-n" list="gfM" placeholder="Search by name or ID"><label>Amount requested (KES)</label><input class="gf-a" type="number" min="1" step="any"><button class="gf-add">Add Row</button><div class="gf-t"></div><button class="btn-submit gf-save" disabled>Save</button></div><button class="gf-x">Cancel</button></div>`;
+      const q=c=>box.querySelector(c),need_=()=>L[id].excess,sum=()=>r2(Object.values(rows).reduce((n,g)=>n+g.amount,0));
+      const draw=()=>{q('.gf-t').innerHTML=`<table><tr><th>Guarantor</th><th>Amount</th><th></th></tr>${Object.entries(rows).map(([k,g])=>`<tr><td>${esc(g.name)}</td><td>${money(g.amount)}</td><td><button data-rm="${k}">Remove</button></td></tr>`).join('')}</table><p>Requested ${money(sum())} of ${money(need_())}</p>`;
+        q('.gf-save').disabled=Math.abs(sum()-need_())>.01;q('.gf-t').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{delete rows[b.dataset.rm];draw();});};
+      q('.gf-l').onchange=e=>{id=e.target.value;rows={};q('.gf-r').hidden=!id;if(!id)return;const l=L[id];
+        modal(`<p>Loan ID: <b>${id}</b><br>Amount: <b>${money(l.amount)}</b><br>Duration: <b>${l.days} days</b><br>Applied: <b>${esc(l.created)}</b><br>Needs guarantee: <b>${money(l.excess)}</b></p>`);draw();};
+      q('.gf-add').onclick=()=>{if(!id)return;const v=q('.gf-n').value.trim().toLowerCase(),h=pool.find(([k,m])=>[`${m.name} (${m.nationalId})`,m.name,String(m.nationalId)].some(x=>String(x).toLowerCase()===v)),amt=r2(+q('.gf-a').value);
+        if(!h){alert('Choose a member from your branch list.');return;}if(rows[h[0]]){alert('This member is already added.');return;}
+        if(!(amt>0)||r2(sum()+amt)>need_()+.001){alert('Enter an amount that does not exceed the amount still needed.');return;}
+        rows[h[0]]={name:h[1].name,amount:amt};q('.gf-n').value='';q('.gf-a').value='';draw();};
+      q('.gf-x').onclick=back;
+      q('.gf-save').onclick=guard(async()=>{
+        const gm={};Object.entries(rows).forEach(([k,g])=>gm[k]={name:g.name,amount:g.amount,status:'Pending'});
+        const r=await runTransaction(ref(db,'loanRequests/'+id),l=>l&&l.status==='Pending Guarantors'&&!Object.keys(l.guarantors||{}).length?{...l,guarantors:gm}:undefined);
+        if(!r.committed){alert('Guarantors were already added to this loan.');return;}
+        const l=L[id];for(const [k,g] of Object.entries(gm))await notify(k,`GR_${id}_${k}`,'Loan guarantee request',`${l.name} has asked you to guarantee ${money(g.amount)} of loan ${id} (${money(l.amount)}). Open Loans > Guarantee to accept or reject.`,'GUARANTEE_REQUEST');
+        alert('Guarantee requests sent. The members have been notified.');back();});
+    }
+    function guarantee(box){
+      const me=currentLoggedInMemberKey,req=Object.entries(L).filter(([,l])=>l.guarantors&&l.guarantors[me]).reverse();
+      const own=Object.entries(L).filter(([,l])=>l.memberKey===me&&l.status==='Pending Guarantors').reverse();
+      box.innerHTML=`<button class="btn-submit gd-add">+ Add Loan Guarantor</button><div class="gd-form"></div>
+      <h4>My loans requiring guarantors</h4><div style="overflow-x:auto"><table><thead><tr><th>Loan ID</th><th>Loan Amount</th><th>Guarantee Needed</th><th>Guarantors</th></tr></thead><tbody>${own.map(([id,l])=>`<tr><td>${id}</td><td>${money(l.amount)}</td><td>${money(l.excess)}</td><td>${Object.values(l.guarantors||{}).map(g=>esc(g.name)+' '+money(g.amount)+' ('+g.status+')').join(', ')||'None added yet'}</td></tr>`).join('')||'<tr><td colspan="4">None.</td></tr>'}</tbody></table></div>
+      <h4>Guarantee requests to me</h4><div style="overflow-x:auto"><table><thead><tr><th>Loan ID</th><th>Borrower</th><th>Loan Amount</th><th>You Guarantee</th><th>Loan Balance</th><th>Your Response</th><th>Loan Status</th><th>Action</th></tr></thead><tbody>${req.map(([id,l])=>{const g=l.guarantors[me];return `<tr><td>${id}</td><td>${esc(l.name)}</td><td>${money(l.amount)}</td><td>${money(g.amount)}</td><td>${l.status==='Active'||l.status==='Repaid'?money(owed(l)):'-'}</td><td>${g.status}</td><td>${esc(l.status)}</td><td>${g.status==='Pending'&&l.status==='Pending Guarantors'?`<button data-g="acc" data-id="${id}">Accept</button> <button data-g="dec" data-id="${id}">Reject</button>`:''}</td></tr>`;}).join('')||'<tr><td colspan="8">No guarantee requests.</td></tr>'}</tbody></table></div>`;
+      box.querySelector('.gd-add').onclick=()=>gform(box.querySelector('.gd-form'),()=>render(box.closest('.lf-root')));
+    }
+    async function gAct(id,what){
+      const me=currentLoggedInMemberKey,l0=L[id],g0=l0&&l0.guarantors&&l0.guarantors[me];if(!g0)return;
+      if(what==='acc'){
+        const used=r2(Object.entries(L).filter(([k,x])=>k!==id&&x.guarantors&&x.guarantors[me]&&x.guarantors[me].status==='Accepted'&&!['Repaid','Rejected','Guarantor Declined'].includes(x.status)).reduce((n,[,x])=>n+x.guarantors[me].amount,0));
+        if(g0.amount>gen(M[me]||{})-used){alert('Your available general savings cannot cover this guarantee.');return;}
+        if(!confirm(`Guarantee ${money(g0.amount)} for ${l0.name}?`))return;
+      }else if(!confirm('Decline this guarantee request?'))return;
+      const r=await runTransaction(ref(db,'loanRequests/'+id),l=>{if(!l||l.status!=='Pending Guarantors'||!l.guarantors||!l.guarantors[me]||l.guarantors[me].status!=='Pending')return;
+        if(what==='acc'){l.guarantors[me].status='Accepted';if(Object.values(l.guarantors).every(g=>g.status==='Accepted'))l.status='Pending Branch Review';}
+        else{l.guarantors[me].status='Declined';l.status='Guarantor Declined';l.note=l.guarantors[me].name+' declined to guarantee';}return l;});
+      if(!r.committed){alert('This request has already been answered.');return;}
+      try{await notify(l0.memberKey,`GA_${id}_${me}_${Date.now()}`,what==='acc'?'Guarantor accepted':'Guarantor rejected',`${g0.name} has ${what==='acc'?'accepted':'rejected'} to guarantee ${money(g0.amount)} of your loan ${id}.`,'GUARANTEE_REQUEST');}catch(e){}
+    }
+    function gdir(box){
+      const rows=mine().filter(([,l])=>Number(l.excess||0)>0||l.guarantors).reverse();
+      box.innerHTML=`<h4>Loan guarantees${dir()?' (all branches)':' (my branch)'}</h4><div style="overflow-x:auto"><table><thead><tr><th>Loan ID</th><th>Borrower</th><th>Loan Amount</th><th>Guarantee Needed</th><th>Guarantors</th><th>Loan Status</th><th>Loan Balance</th></tr></thead><tbody>${rows.map(([id,l])=>`<tr><td>${id}</td><td>${esc(l.name)}</td><td>${money(l.amount)}</td><td>${money(l.excess)}</td><td>${Object.values(l.guarantors||{}).map(g=>`<span style="color:${COL[g.status]}">${ICO[g.status]} ${esc(g.name)} (${money(g.amount)}): ${g.status}</span>`).join('<br>')||'None added yet'}</td><td>${esc(l.status)}</td><td>${l.status==='Active'||l.status==='Repaid'?money(owed(l)):'-'}</td></tr>`).join('')||'<tr><td colspan="7">No loans with guarantors.</td></tr>'}</tbody></table></div>`;
+    }
     const render=guard(async root=>{
-      await load();const self=!root.dataset.staff, tabs=self?['My Loans','New Loan']:['Loans Issued','Loan Repayment'];
+      await load();const self=!root.dataset.staff, tabs=self?['My Loans','New Loan','Guarantee']:['Loans Issued','Loan Repayment','Guarantee'];
       const t=+root.dataset.tab||0;
       root.innerHTML=`<div>${tabs.map((n,i)=>`<button class="lf-t${i===t?' on':''}" data-t="${i}">${n}</button>`).join('')}</div><div class="lf-body"></div>`;
       const body=root.querySelector('.lf-body');
       const back=()=>{root.dataset.tab=0;render(root)};
-      if(t===0)table(body);else if(self)appForm(body,true,back);else repay(body);
+      if(t===0)table(body);else if(self&&t===2)guarantee(body);else if(!self&&t===2)gdir(body);else if(self)appForm(body,true,back);else repay(body);
       root.onclick=guard(async e=>{const b=e.target.closest('button');if(!b)return;
         if(b.dataset.t){root.dataset.tab=b.dataset.t;await render(root);}
+        else if(b.dataset.g){b.disabled=true;await gAct(b.dataset.id,b.dataset.g);await render(root);}
         else if(b.dataset.a){b.disabled=true;await act(b.dataset.id,b.dataset.a);await render(root);}
         else if(b.classList.contains('lf-new'))appForm(body,false,back);});
     });
@@ -5547,10 +5603,8 @@
       q('.r-back').onclick=()=>dir();q('.r-print').onclick=()=>printHtml(x.t);panel.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>printHtml(x.t.filter(t=>t.id===b.dataset.p)));
       if(shut)return;
       q('.r-add').onclick=()=>q('.r-form').hidden=false;q('.t-cancel').onclick=()=>q('.r-form').hidden=true;
-      q('.r-close').onclick=async()=>{if(!confirm(`Close ${id}? No more transactions can be added after this. The members' share of the profit is then added to the withdrawal pool and paid to members when they withdraw.`))return;
-        let rt=0;try{rt=Number((await get(ref(db,'investmentSettings/profitRate'))).val()||0);}catch(e){}
-        const pf=fin(id).profit,sh=r2(pf*Math.min(100,Math.max(0,rt))/100);
-        const r=await runTransaction(ref(db,'investments/'+id),v=>v&&!closed(v)?{...v,status:'CLOSED',closedBy:userRole,closedAt:getNowISOString(),profit:pf,profitRate:rt,membersShare:sh}:undefined);
+      q('.r-close').onclick=async()=>{if(!confirm(`Close ${id}? No more transactions can be added after this.`))return;
+        const r=await runTransaction(ref(db,'investments/'+id),v=>v&&!closed(v)?{...v,status:'CLOSED',closedBy:userRole,closedAt:getNowISOString()}:undefined);
         if(!r.committed){alert('This investment is already closed.');}await load();ret(id);};
       q('.t-save').onclick=async e=>{
         const amt=r2(+q('.ta').value),d=q('.td').value;if(!(amt>0)||!d){alert('Enter an amount above zero and the transaction date.');return;}
@@ -5627,6 +5681,44 @@
     .badge{border-radius:10px;font-weight:600}
     .empty-state{color:#7a8a83;font-style:italic;text-align:center}
     }</style>`);
+    })();
+
+    // ===== SAVING TAB: ACCOUNT SELECTOR, ACCOUNT COLUMN, ACCOUNT TOTALS (add-on) =====
+    (()=>{
+    const $=id=>document.getElementById(id);
+    const amt=$('savingsAmount').closest('.form-group');
+    amt.insertAdjacentHTML('beforebegin','<div class="form-group"><label>Select Saving Account</label><select id="savingsAccount" required><option value="General">General Savings</option><option value="Emergency">Emergency Savings</option><option value="Development">Development</option></select></div>');
+    const th=[...document.querySelectorAll('#savingsTab thead th')].find(x=>/Member Name/.test(x.textContent));
+    if(th)th.insertAdjacentHTML('afterend','<th>Account</th>');
+    const grid=document.querySelector('#savingsTab .stats-grid');
+    grid.insertAdjacentHTML('beforeend','<div class="stat-card"><h3>General Savings</h3><p id="svGen">KES 0.00</p></div><div class="stat-card"><h3>Emergency Savings</h3><p id="svEm">KES 0.00</p></div><div class="stat-card"><h3>Development Savings</h3><p id="svDev">KES 0.00</p></div>');
+    const kes=n=>'KES '+Number(n||0).toLocaleString('en-KE',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const base=fetchSavingsTabSummary;
+    fetchSavingsTabSummary=async function(){
+      await base();
+      try{const ms=Object.values((await get(ref(db,'members'))).val()||{});
+        const bf=userRole==='manager'?(m=>(m.branchId||'')===currentBranchId):()=>true;
+        let t=0,e=0,d=0;ms.filter(bf).forEach(m=>{t+=Number(m.savingsTotal||0);e+=Number(m.emergencySavings||0);d+=Number(m.developmentSavings||0);});
+        $('svGen').textContent=kes(Math.max(0,t-e-d));$('svEm').textContent=kes(e);$('svDev').textContent=kes(d);}catch(x){}
+    };
+    })();
+
+    // ===== ACCOUNT COLUMN ON MEMBER SAVINGS DIRECTORY + REMOVE COLUMN FILTERS (add-on) =====
+    (()=>{
+    const sel='.wd-f,.pc-f,.iv-f,.ic-q,.cm-f,.lf-f';
+    const acct=d=>/^Savings Deposit \((Emergency|Development)\)/.test(d)?d.match(/\((\w+)\)/)[1]:(/^(Savings Deposit|Savings Interest|Commission redeemed to savings)/.test(d)?'General':'-');
+    let wait;
+    function run(){
+      wait=0;
+      document.querySelectorAll(sel).forEach(i=>{const tr=i.closest('tr');if(tr&&tr.parentNode)tr.remove();});
+      const tb=document.getElementById('transactionTableBody');
+      if(tb){
+        const h=tb.closest('table').tHead?.rows[0];
+        if(h&&!h.dataset.ac&&h.cells.length>=2){h.dataset.ac=1;h.cells[1].insertAdjacentHTML('afterend','<th>Account</th>');}
+        [...tb.rows].forEach(r=>{if(r.dataset.ac||r.cells.length<3)return;r.dataset.ac=1;const c=r.insertCell(2);c.textContent=acct(r.cells[1].textContent.trim());});
+      }
+    }
+    new MutationObserver(()=>{wait=wait||setTimeout(run,50);}).observe(document.body,{childList:true,subtree:true});run();
     })();
 </script>
 </body>
