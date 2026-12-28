@@ -2010,6 +2010,13 @@
       }
 
       const m = match.data;
+      const regDue = !!m.registrationFeePending && !m.registrationFeeCharged;
+      let regFee = 0;
+      if (regDue) {
+        await syncOrgSettings();
+        regFee = Number(organisationSettings.registrationFee ?? 100) || 0;
+        if (regFee > 0 && amount <= regFee) { alert(`This member's first saving must be more than the registration fee of KES ${regFee.toLocaleString()}, because the fee is deducted from it.`); return; }
+      }
       m.savingsTotal = (m.savingsTotal || 0) + amount;
       if (!m.transactions) m.transactions = [];
 
@@ -2021,8 +2028,20 @@
         credit: amount,
         balance: m.savingsTotal
       });
+      if (regDue) {
+        m.savingsTotal = Math.round((m.savingsTotal - regFee) * 100) / 100;
+        if (regFee > 0) m.transactions.push({ date: dateTime, desc: "Registration Fee", note: "Deducted from first saving", debit: regFee, credit: "-", balance: m.savingsTotal });
+        m.registrationFeeCharged = true; m.registrationFeePending = false; m.registrationFeeDeductedAt = getNowISOString();
+      }
 
       await set(ref(db, `members/${match.key}`), m);
+      if (regDue && regFee > 0) {
+        try {
+          await syncOrgSettings();
+          await createCommissionRequest('REG', regFee, { sourceId: String(m.createdAt || match.key), memberKey: match.key, branchId: m.branchId || '', label: `${m.name || ''} (${m.nationalId || ''})` });
+          await creditExtraCommissions('REGISTRATION', regFee, { memberName: `${m.name || ''} (${m.nationalId || ''})`, branchId: m.branchId || '', managerUsername: m.managerUsername || '' });
+        } catch (regErr) { console.warn("Registration commission failed", regErr); }
+      }
       try {
         await syncOrgSettings();
         const sc = getBranchHeadCommissionSettings().saving;
@@ -2032,7 +2051,7 @@
         }
         await creditExtraCommissions('SAVING', amount, {memberName:m.name||m.nationalId, branchId:m.branchId||'', managerUsername:m.managerUsername||''});
       } catch (commErr) { console.warn("Savings commission failed", commErr); }
-      alert(`Successfully recorded saving deposit of KES ${amount.toLocaleString()} for ${m.name || m.nationalId}`);
+      alert(`Successfully recorded saving deposit of KES ${amount.toLocaleString()} for ${m.name || m.nationalId}` + (regDue && regFee > 0 ? `\nRegistration fee of KES ${regFee.toLocaleString()} was deducted from this first saving and the registration commission has been credited.` : ''));
       logAction(`Savings deposit of KES ${amount.toLocaleString()} recorded for ${m.name || m.nationalId}`,{branchId:m.branchId||'',memberKey:match.key,type:'SAVING',memberText:`A savings deposit of KES ${amount.toLocaleString()} was recorded on your account.`});
       if(userRole==='manager')fetchManagerMembers();
       
@@ -2592,6 +2611,7 @@
       const reqData=reqSnap.val();
       if(reqData.status!=="Pending"){alert("Only pending withdrawal requests can be approved.");return;}
       if(userRole==='manager'&&(!isBranchHead||(reqData.branchId||MAIN_BRANCH_ID)!==currentBranchId)){alert('Only the Branch Head of this branch can approve this withdrawal.');return;}
+      if(userRole!=='manager'){const hu=await resolveBranchHead(reqData.branchId||'');if(hu){alert('This withdrawal must be approved by the Branch Head of its branch. The commission is only credited after the Branch Head approves.');return;}}
       const memberRef=ref(db,`members/${memberKey}`),memberSnap=await get(memberRef);
       if(!memberSnap.exists()){alert("Member record was not found.");return;}
       const m=memberSnap.val(),requested=Number(reqData.amount||amount||0),savings=Number(m.savingsTotal||0),loanDue=Number(m.loanBalance||0),available=Math.max(0,savings-loanDue);
@@ -2672,6 +2692,7 @@
         loanBalance: 0,
         status: "Active",
         createdAt: registrationTimestamp,
+        registrationFeePending: true,
         managerUsername: userRole==='manager' ? currentManagerUsername : 'admin',
         branchId: (userRole==='manager' ? currentBranchId : (document.getElementById('newMemberBranch')?.value||''))
       });
@@ -2682,12 +2703,11 @@
       let regCommissionPaid = 0;
       try {
         const newBranchId = (userRole==='manager' ? currentBranchId : (document.getElementById('newMemberBranch')?.value||''));
-        await createCommissionRequest('REG', registrationFeeAmount, {sourceId:String(registrationTimestamp), memberKey:dbKey, branchId:newBranchId, label:`${name} (${nationalId})`});
-        regCommissionPaid = registrationFeeAmount;
-        await creditExtraCommissions('REGISTRATION', registrationFeeAmount, {memberName:`${name} (${nationalId})`, branchId:newBranchId, managerUsername:userRole==='manager'?currentManagerUsername:'admin'});
+        /* Registration commission is no longer paid here: it is credited when the member's first saving is recorded and the registration fee is deducted from it. */
+        regCommissionPaid = 0;
       } catch (commErr) { console.warn("Registration commission failed", commErr); }
 
-      alert(`Member ${name} (${nationalId}) registered successfully!` + (newMemNo ? `\nMembership No: ${newMemNo}` : '') + (regCommissionPaid > 0 ? `\nRegistration commission request sent to the Director for acceptance.` : ''));
+      alert(`Member ${name} (${nationalId}) registered successfully!` + (newMemNo ? `\nMembership No: ${newMemNo}` : '') + `\nThe registration fee (KES ${registrationFeeAmount.toLocaleString()}) will be deducted from the member's first saving, and the registration commission is credited then.`);
       logAction(`New member registered: ${name} (${nationalId})`,{branchId:userRole==='manager'?currentBranchId:(document.getElementById('newMemberBranch')?.value||''),type:'MEMBER'});
       closeAddMemberModal();
       document.getElementById("addMemberForm").reset();
@@ -3186,16 +3206,31 @@
       const list=Object.entries(nSnap.exists()?nSnap.val():{}).map(([id,n])=>({id,...n})).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
       const reads=rSnap.exists()?rSnap.val():{},unread=list.filter(n=>!reads[n.id]);
       const badge=document.getElementById('notifBadge');
-      if(badge){badge.innerText=unread.length;badge.style.display=unread.length&&mode!=='tab'?'inline-block':'none';}
+      if(badge){badge.innerText=unread.length;badge.style.display=unread.length?'inline-block':'none';}
       const box=document.getElementById('memberNotificationsList');
-      if(box)box.innerHTML=list.length?list.map(notifCardHtml).join(''):'<p class="empty-state">No notifications yet.</p>';
-      if(mode==='tab'&&unread.length)await markNotificationsRead(unread.map(n=>n.id));
+      if(box)box.innerHTML=list.length?`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><small style="color:#666">${unread.length} unread of ${list.length}</small><button class="btn-submit" style="width:auto;margin:0;padding:6px 12px" onclick="markAllNotificationsRead()"${unread.length?'':' disabled'}>Mark all as read</button></div>`+list.map(n=>notifRowHtml(n,!!reads[n.id])).join(''):'<p class="empty-state">No notifications yet.</p>';
       if(mode==='login'&&unread.length){
         alertedNotificationIds=unread.map(n=>n.id);
         document.getElementById('notificationAlertBody').innerHTML=unread.slice(0,3).map(notifCardHtml).join('')+(unread.length>3?`<p style="color:#666">+ ${unread.length-3} more in your Notifications tab.</p>`:'');
         document.getElementById('notificationAlertModal').style.display='flex';
       }
     }
+    function notifRowHtml(n,isRead){
+      return `<div style="margin-bottom:12px;${isRead?'':'border-left:4px solid #f39c12;padding-left:8px;background:#fffaf0;border-radius:6px;'}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0 6px"><span class="badge ${isRead?'badge-credit':'badge-pending'}">${isRead?'Read':'Unread'}</span><button class="btn-submit" style="width:auto;margin:0;padding:4px 10px;font-size:.78rem;${isRead?'background:#6c757d;':''}" onclick="toggleNotificationRead('${esc(n.id)}',${isRead?'false':'true'})">${isRead?'Mark as unread':'Mark as read'}</button></div>${notifCardHtml(n)}</div>`;
+    }
+    window.toggleNotificationRead=async function(id,makeRead){
+      if(!currentLoggedInMemberKey)return;
+      const r=ref(db,`notificationReads/${currentLoggedInMemberKey}/${id}`);
+      if(makeRead)await set(r,true);else await remove(r);
+      await loadMemberNotifications('toggle');
+    };
+    window.markAllNotificationsRead=async function(){
+      if(!currentLoggedInMemberKey)return;
+      const [nSnap,rSnap]=await Promise.all([get(ref(db,`notifications/${currentLoggedInMemberKey}`)),get(ref(db,`notificationReads/${currentLoggedInMemberKey}`))]);
+      const reads=rSnap.exists()?rSnap.val():{};
+      await markNotificationsRead(Object.keys(nSnap.exists()?nSnap.val():{}).filter(id=>!reads[id]));
+      await loadMemberNotifications('toggle');
+    };
     async function markNotificationsRead(ids){
       await Promise.all(ids.map(id=>set(ref(db,`notificationReads/${currentLoggedInMemberKey}/${id}`),true)));
       const badge=document.getElementById('notifBadge');if(badge)badge.style.display='none';
@@ -4445,30 +4480,41 @@
       const active=fines.filter(f=>f.status!=='Voided'),pendingFines=active.filter(f=>!f.distributedPeriodId);
       const finesTotal=active.reduce((n,f)=>n+Number(f.amount||0),0),finesPending=pendingFines.reduce((n,f)=>n+Number(f.amount||0),0);
       const interestPending=Math.max(0,interestTotal-ledger.interestDistributed);
+      /* Members' share of CLOSED investments' profit: shared equally with the withdrawing members' payout (not credited before withdrawal). */
+      let investPending=0;const investItems=[];
+      try{
+        const iS=await get(ref(db,'investments')),totalMembers=Object.keys(mS.exists()?mS.val():{}).length||1;
+        Object.entries(iS.exists()?iS.val():{}).forEach(([iid,iv])=>{
+          if(!/closed/i.test(String((iv&&iv.status)||''))||!(Number(iv.membersShare)>0)||(iv.distributed&&iv.distributed[poolId]))return;
+          const a=r2(Number(iv.membersShare)*members.length/totalMembers);
+          if(a>0){investPending=r2(investPending+a);investItems.push({id:iid,amount:a});}
+        });
+      }catch(ie){console.warn('Investment profit not loaded',ie);}
       const newPool=r2(interestPending+finesPending),deduction=r2(newPool*ledger.deductionPct/100),net=r2(newPool-deduction);
-      const distributable=r2(net+ledger.carryForward),count=members.length,share=count?Math.floor(distributable/count*100)/100:0;
-      return {ledger,fines,pendingFines,finesTotal,finesPending,interestTotal,interestPending,newPool,deduction,net,carry:ledger.carryForward,distributable,count,share,pct:ledger.deductionPct};
+      const distributable=r2(net+investPending+ledger.carryForward),count=members.length,share=count?Math.floor(distributable/count*100)/100:0;
+      return {ledger,fines,pendingFines,investPending,investItems,finesTotal,finesPending,interestTotal,interestPending,newPool,deduction,net,carry:ledger.carryForward,distributable,count,share,pct:ledger.deductionPct};
     }
     function poolPreviewHtml(pool,withdrawers){
       if(!pool||pool.distributable<=0)return '';
-      return `<hr style="margin:8px 0;border:0;border-top:1px solid #cfd8dc"><b>Interest &amp; fines top-up</b><br>Interest earned + fines: <b>${notifFmt(pool.newPool)}</b><br>Deducted (${pool.pct}%): <b>${notifFmt(pool.deduction)}</b>${pool.carry>0?`<br>Carried forward from earlier: <b>${notifFmt(pool.carry)}</b>`:''}<br>Shared equally among <b>${pool.count}</b> branch member(s): <b>${notifFmt(pool.share)}</b> each<br>Added to <b>${withdrawers}</b> withdrawing member(s): <b>${notifFmt(r2(pool.share*withdrawers))}</b>`;
+      return `<hr style="margin:8px 0;border:0;border-top:1px solid #cfd8dc"><b>Interest &amp; fines top-up</b><br>Interest earned + fines: <b>${notifFmt(pool.newPool)}</b><br>Deducted (${pool.pct}%): <b>${notifFmt(pool.deduction)}</b>${pool.investPending>0?`<br>Profit from closed investments (members' share): <b>${notifFmt(pool.investPending)}</b>`:''}${pool.carry>0?`<br>Carried forward from earlier: <b>${notifFmt(pool.carry)}</b>`:''}<br>Shared equally among <b>${pool.count}</b> branch member(s): <b>${notifFmt(pool.share)}</b> each<br>Added to <b>${withdrawers}</b> withdrawing member(s): <b>${notifFmt(r2(pool.share*withdrawers))}</b>`;
     }
     async function recordPoolDistribution(p,pool,shareEach,withdrawers,paidOut,now){
       if(pool.distributable<=0&&pool.newPool<=0)return;
       const upd={};
       pool.pendingFines.forEach(f=>{upd[`fines/${f.id}/distributedPeriodId`]=p.periodId;upd[`fines/${f.id}/distributedAt`]=now;});
+      (pool.investItems||[]).forEach(it=>{upd[`investments/${it.id}/distributed/${p.poolId}`]={periodId:p.periodId,at:now,amount:it.amount};});
       upd[`poolLedger/${p.poolId}/interestDistributed`]=r2(pool.ledger.interestDistributed+pool.interestPending);
       upd[`poolLedger/${p.poolId}/carryForward`]=r2(pool.distributable-paidOut);
       upd[`poolLedger/${p.poolId}/retainedTotal`]=r2(pool.ledger.retainedTotal+pool.deduction);
       upd[`poolLedger/${p.poolId}/paidTotal`]=r2(pool.ledger.paidTotal+paidOut);
-      upd[`poolDistributions/${p.poolId}/${p.periodId}_${Date.now()}`]={periodId:p.periodId,periodName:p.label,at:now,by:currentManagerUsername||userRole||'',interest:r2(pool.interestPending),fines:r2(pool.finesPending),deductionPct:pool.pct,deduction:pool.deduction,carriedIn:pool.carry,shared:pool.distributable,members:pool.count,sharePerMember:shareEach,withdrawingMembers:withdrawers,paidOut,carriedOut:r2(pool.distributable-paidOut)};
+      upd[`poolDistributions/${p.poolId}/${p.periodId}_${Date.now()}`]={periodId:p.periodId,periodName:p.label,at:now,by:currentManagerUsername||userRole||'',interest:r2(pool.interestPending),fines:r2(pool.finesPending),investment:r2(pool.investPending||0),deductionPct:pool.pct,deduction:pool.deduction,carriedIn:pool.carry,shared:pool.distributable,members:pool.count,sharePerMember:shareEach,withdrawingMembers:withdrawers,paidOut,carriedOut:r2(pool.distributable-paidOut)};
       await update(ref(db),upd);
     }
     window.loadBranchFines=async function(){
       if(userRole!=='manager'||!isBranchHead)return;
       const dEl=document.getElementById('bFineDate');if(dEl&&!dEl.value)dEl.value=new Date().toISOString().slice(0,10);
       const pool=await computeBranchPool(currentBranchId),set_=(id,v)=>{const e=document.getElementById(id);if(e)e.innerText=v;};
-      set_('bFinesTotal',commFmt(pool.finesTotal));set_('bFinesInterest',commFmt(pool.interestTotal));set_('bFinesPool',commFmt(pool.newPool+pool.carry));set_('bFinesPaid',commFmt(pool.ledger.paidTotal));set_('bFinesRetained',commFmt(pool.ledger.retainedTotal));
+      set_('bFinesTotal',commFmt(pool.finesTotal));set_('bFinesInterest',commFmt(pool.interestTotal));set_('bFinesPool',commFmt(pool.newPool+pool.carry+(pool.investPending||0)));set_('bFinesPaid',commFmt(pool.ledger.paidTotal));set_('bFinesRetained',commFmt(pool.ledger.retainedTotal));
       const pe=document.getElementById('bFineDeductPct');if(pe&&document.activeElement!==pe)pe.value=pool.pct;
       const pv=document.getElementById('bFinesPreview');
       if(pv)pv.innerHTML=pool.distributable>0?`If a withdrawal period were approved now: interest + fines of <b>${commFmt(pool.newPool)}</b>, less ${pool.pct}% (<b>${commFmt(pool.deduction)}</b>)${pool.carry>0?`, plus <b>${commFmt(pool.carry)}</b> carried forward`:''}, leaves <b>${commFmt(pool.distributable)}</b> to share equally among <b>${pool.count}</b> member(s) = <b>${commFmt(pool.share)}</b> each, added to each member who withdraws.`:'Nothing is waiting to be distributed yet.';
@@ -4792,7 +4838,7 @@
     // ===== LOAN WORKFLOW, RATES & FEES (add-on) =====
     (()=>{
     const DEF={tiers:[[15,5],[30,8],[45,10],[60,12],[75,14],[90,15]],fee:50};
-    let S=DEF, L={}, M={};
+    let S=DEF, L={}, M={}, LS={};
     const $=id=>document.getElementById(id), r2=n=>Math.round(n*100)/100;
     const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
     const money=n=>'KES '+Number(n||0).toLocaleString(undefined,{maximumFractionDigits:2});
@@ -4802,7 +4848,7 @@
     const held=l=>Math.max(1,Math.round((new Date(day(new Date()))-new Date(l.disbursed))/864e5));
     const owed=l=>{if(l.status!=='Active')return 0;const d=held(l);return Math.max(0,r2(l.amount+Math.max(l.charged||0,l.amount*rate(d,l.tiers)/100+(l.fee||0))-(l.repaid||0)));};
     const head=()=>userRole==='manager'&&isBranchHead, dir=()=>userRole==='director';
-    const load=async()=>{const [s,l,m]=await Promise.all(['loanSettings','loanRequests','members'].map(p=>get(ref(db,p))));S=s.val()||DEF;L=l.val()||{};M=m.val()||{};};
+    const load=async()=>{const [s,l,m]=await Promise.all(['loanSettings','loanRequests','members'].map(p=>get(ref(db,p))));S=s.val()||DEF;L=l.val()||{};M=m.val()||{};try{LS=(await get(ref(db,'loanSettingsBranch'))).val()||{};}catch(e){LS={};}};
     const mine=()=>Object.entries(L).filter(([,l])=>dir()||(head()?l.branchId===currentBranchId:l.memberKey===currentLoggedInMemberKey));
     const members=()=>Object.entries(M).filter(([,m])=>dir()||(m.branchId||'')===currentBranchId);
     const pick=v=>{v=v.trim().toLowerCase();return members().find(([,m])=>[m.name,String(m.nationalId),`${m.name} (${m.nationalId})`].some(x=>String(x).toLowerCase()===v));};
@@ -4817,8 +4863,8 @@
       <h4>Step 3: Duration / Repayment Term</h4><select class="lf-d">${S.tiers.map(([d])=>`<option value="${d}">${d} days (${r2(d/30)} months)</option>`).join('')}</select>
       <h4>Calculated Results</h4><div class="lf-out"></div>
       <label><input type="checkbox" class="lf-ok"> I agree to the Credit Check Authorization, Terms of Service, and Privacy Policy.</label><button class="btn-submit">Submit Application</button></div>`;
-      const q=s=>box.querySelector(s),a=q('.lf-a'),r=q('.lf-r'),d=q('.lf-d');
-      const calc=()=>{const p=+a.value||0,n=+d.value,rt=rate(n,S.tiers),i=r2(p*rt/100),fee=S.fee??50,t=p+i+fee;
+      const q=s=>box.querySelector(s),a=q('.lf-a'),r=q('.lf-r'),d=q('.lf-d');const cfg=()=>{const k=self?currentLoggedInMemberKey:(pick(q('.lf-q').value)||[])[0];return LS[(M[k]||{}).branchId||'main']||S;};
+      const calc=()=>{const p=+a.value||0,n=+d.value,rt=rate(n,cfg().tiers),i=r2(p*rt/100),fee=cfg().fee??50,t=p+i+fee;
         q('.lf-out').innerHTML=`Interest Rate: <b>${rt}% for ${n} days</b><br>Estimated Interest: <b>${money(i)}</b><br>Service Fee: <b>${money(fee)}</b><br>Total Loan Due: <b>${money(t)}</b><br>Monthly Installment: <b>${money(t/Math.max(1,Math.ceil(n/30)))}</b><br>Due Date: <b>${due(day(new Date()),n)}</b>`;};
       a.oninput=()=>{r.value=a.value;calc()};r.oninput=()=>{a.value=r.value;calc()};d.onchange=calc;calc();
       const lim=()=>{const h=self?[currentLoggedInMemberKey]:pick(q('.lf-q').value);return h?Math.floor(.8*Number((M[h[0]]||{}).savingsTotal||0)):0;};
@@ -4831,7 +4877,7 @@
         if(p>.8*saved){alert(`A loan cannot be more than 80% of total savings (KES ${Math.floor(.8*saved).toLocaleString()}).`);return;}
         q('button').disabled=true;
         const id=await window.__nextId('LN','loan');
-        await set(ref(db,'loanRequests/'+id),{memberKey:hit[0],name:hit[1].name,nationalId:hit[1].nationalId,branchId:hit[1].branchId||'',amount:p,days:+d.value,fee:S.fee??50,tiers:S.tiers,status:'Pending Branch Review',created:day(new Date())});
+        await set(ref(db,'loanRequests/'+id),{memberKey:hit[0],name:hit[1].name,nationalId:hit[1].nationalId,branchId:hit[1].branchId||'',amount:p,days:+d.value,fee:cfg().fee??50,tiers:cfg().tiers,status:'Pending Branch Review',created:day(new Date())});
         alert('Application '+id+' sent for Branch Head review.');done();
       });
     }
@@ -4864,7 +4910,7 @@
     }
 
     function repay(box){
-      box.innerHTML=`<button class="btn-submit">+ New Repayment</button><div class="lf-pay" hidden>${search}${list()}<div class="lf-res"></div></div><h4>Repayment log</h4><div style="overflow-x:auto"><table><tbody>${mine().flatMap(([id,l])=>Object.values(l.log||{}).map(p=>`<tr><td>${p.date}</td><td>${p.id||'-'}</td><td>${id}</td><td>${esc(l.name)}</td><td>${money(p.amount)}</td></tr>`)).join('')||'<tr><td>No repayments yet.</td></tr>'}</tbody></table></div>`;
+      box.innerHTML=`<button class="btn-submit">+ New Repayment</button><div class="lf-pay pf-wrap" data-title="LOAN REPAYMENT FORM" hidden>${search}${list()}<div class="lf-res"></div></div><h4>Repayment log</h4><div style="overflow-x:auto"><table><tbody>${mine().flatMap(([id,l])=>Object.values(l.log||{}).map(p=>`<tr><td>${p.date}</td><td>${p.id||'-'}</td><td>${id}</td><td>${esc(l.name)}</td><td>${money(p.amount)}</td></tr>`)).join('')||'<tr><td>No repayments yet.</td></tr>'}</tbody></table></div>`;
       box.querySelector('button').onclick=()=>box.querySelector('.lf-pay').hidden=false;
       box.querySelector('.lf-q').oninput=e=>{
         const hit=pick(e.target.value),res=box.querySelector('.lf-res');res.innerHTML='';if(!hit)return;
@@ -5050,7 +5096,7 @@
       rows.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
       const heads=['PET No','Date','Purpose','Amount','Issued By','Withdrawal Period'];
       panel.innerHTML=`<h3>Petty Cash</h3><p>Available petty cash wallet: <b>${kes(wallet)}</b></p><button class="btn-submit pc-new">+ New Petty Cash</button>
-      <div class="pc-form" hidden style="max-width:420px;margin:12px 0"><div class="form-group"><label>Purpose</label><input class="pc-p" placeholder="What is the money for?"></div><div class="form-group"><label>Amount (KES)</label><input class="pc-a" type="number" min="1" step="any" max="${wallet}"><small>Maximum: ${kes(wallet)}</small></div><button class="btn-submit pc-go">Submit</button></div>
+      <div class="pc-form pf-wrap" data-title="PETTY CASH FORM" hidden><div class="form-group"><label>Purpose</label><input class="pc-p" placeholder="What is the money for?"></div><div class="form-group"><label>Amount (KES)</label><input class="pc-a" type="number" min="1" step="any" max="${wallet}"><small>Maximum: ${kes(wallet)}</small></div><button class="btn-submit pc-go">Submit</button></div>
       <div style="overflow-x:auto"><table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr><tr>${heads.map(()=>'<th><input class="pc-f" placeholder="Filter" style="width:100%;min-width:70px;padding:6px"></th>').join('')}</tr></thead>
       <tbody>${rows.map(r=>`<tr><td>${esc(r.id)}</td><td>${esc(r.date)}</td><td>${esc(r.purpose)}</td><td>${kes(r.amount)}</td><td>${esc(r.byRole)}</td><td>${esc(r.periodName||'-')}</td></tr>`).join('')||'<tr><td colspan="6">No petty cash issued yet.</td></tr>'}</tbody></table></div>`;
       const f=[...panel.querySelectorAll('.pc-f')];
@@ -5120,7 +5166,7 @@
 
     // ===== TAB ORDER FOR ALL PORTALS (add-on) =====
     (()=>{
-    const order=[/^Dashboard/i,/^(All Members|Members Directory)/i,/^Branches/i,/^(Saving Transactions)/i,/^Transactions/i,/^(Loans|Branch Loans)$/i,/^Loan Approvals/i,/^(Withdrawal Requests|Branch Withdrawals|Withdrawal Directory)/i,/^Fines/i,/^Commissions/i,/^Investments/i,/^Rates/i,/^Petty Cash/i,/^Custom Statements/i,/^Notifications/i,/^Chat/i,/^Roles/i,/^Recycle/i,/^Cancel/i,/^My Profile/i,/^My Savings/i,/^My Loans/i,/^My Withdrawals/i,/^Settings/i];
+    const order=[/^Dashboard/i,/^(All Members|Members Directory)/i,/^Branches/i,/^(Saving Transactions)/i,/^Transactions/i,/^(Loans|Branch Loans)$/i,/^Loan Approvals/i,/^(Withdrawal Requests|Branch Withdrawals|Withdrawal Directory)/i,/^Fines/i,/^Commissions/i,/^Income/i,/^Investments/i,/^Rates/i,/^Petty Cash/i,/^Custom Statements/i,/^Notifications/i,/^Chat/i,/^Roles/i,/^Recycle/i,/^Cancel/i,/^My Profile/i,/^My Savings/i,/^My Loans/i,/^My Withdrawals/i,/^Settings/i];
     const rank=b=>{const t=b.textContent.trim().replace(/\s+/g,' ');const i=order.findIndex(r=>r.test(t));return i<0?order.length-1.5:i;};
     const boxes=()=>['adminTabsContainer','memberTabsContainer'].map(id=>document.getElementById(id)).concat([document.getElementById('tabBtnMgrDashboard')?.parentElement]).filter(Boolean);
     const apply=()=>boxes().forEach(box=>{
@@ -5337,6 +5383,250 @@
     document.getElementById('addMemberForm').addEventListener('submit',e=>{
       if(userRole==='manager'&&!currentBranchId){e.preventDefault();e.stopImmediatePropagation();alert('You are not assigned to a branch, so you cannot register members.');}
     },true);
+    })();
+
+    // ===== PER-BRANCH WELFARE FEES + LOAN RATES TABLES ON RATES & FEES (add-on) =====
+    (()=>{
+    const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+    const main=$('feesMainView'),card=document.createElement('div');card.className='fc-card';
+    (main.querySelector('.statement-header')||main.firstElementChild).after(card);
+    [...main.querySelectorAll('.fc-card')].forEach(c=>{if(/^Loan Rates/.test(c.querySelector('h4')?.textContent||''))c.style.display='none';});
+    const DAYS=[15,30,45,60,75,90],DR=[5,8,10,12,14,15];let sel='main';
+    async function show(){
+      let br={},types={},wf={},ls={},sys={};
+      try{[br,types,wf,ls,sys]=(await Promise.all(['branches','welfareTypes','welfareFees/'+sel,'loanSettingsBranch/'+sel,'loanSettings'].map(p=>get(ref(db,p))))).map(x=>x.val()||{});}
+      catch(e){card.innerHTML='<p>Could not load rates: '+esc(e.message)+'. Allow read/write on welfareTypes, welfareFees, loanSettingsBranch and loanSettings in your Firebase rules.</p>';return;}
+      const tiers=(ls.tiers||sys.tiers||[]).length?(ls.tiers||sys.tiers):DAYS.map((d,i)=>[d,DR[i]]),fee=ls.fee??sys.fee??50;
+      const rateFor=d=>(tiers.find(t=>+t[0]===d)||[d,DR[DAYS.indexOf(d)]])[1];
+      const tl=Object.entries(types);
+      card.innerHTML=`<h4>Branch Rates &amp; Fees</h4><label>Branch</label><select class="bf-b"><option value="main">COT MAIN BRANCH</option>${Object.entries(br).map(([id,b])=>`<option value="${id}"${id===sel?' selected':''}>${esc(b.name)}</option>`).join('')}</select>
+      <h4 style="margin-top:18px">1. Welfare Fees (KES)</h4><div style="overflow-x:auto"><table><tr><th>Welfare Type</th><th>Self</th><th>Spouse</th><th>Child</th><th>Parent</th><th>Contribution Period (weeks)</th></tr>${tl.map(([id,t])=>{const w=wf[id]||{};return `<tr data-w="${id}"><td>${esc(t.name)}</td>${['self','spouse','child','parent'].map(k=>`<td><input type="number" min="0" step="any" data-f="${k}" value="${w[k]??100}"></td>`).join('')}<td><input type="number" min="1" step="1" data-f="weeks" value="${w.weeks??1}"></td></tr>`;}).join('')||'<tr><td colspan="6">No welfare types yet. Add one below.</td></tr>'}</table></div><button class="bf-addw">+ Add Welfare Type</button> <button class="btn-submit bf-sw">Save Welfare Fees</button>
+      <h4 style="margin-top:18px">2. Loan Rates (% charged once for the period)</h4><div style="overflow-x:auto"><table><tr><th>Loan Type</th><th>Duration (days)</th><th>Rate (%)</th></tr>${DAYS.map(d=>`<tr><td>Standard Loan</td><td>${d}</td><td><input type="number" min="0" step="any" data-d="${d}" value="${rateFor(d)}"></td></tr>`).join('')}</table></div>
+      <label>Loan Service Fee (KES per loan issued)</label><input type="number" min="0" step="any" class="bf-fee" value="${fee}"><button class="btn-submit bf-sl">Save Loan Rates</button>`;
+      card.querySelector('.bf-b').onchange=e=>{sel=e.target.value;show();};
+      const guard=f=>async()=>{if(userRole!=='admin'){alert('Only the System Admin can change rates and fees.');return;}try{await f();}catch(e){alert('Could not save: '+e.message);}};
+      card.querySelector('.bf-addw').onclick=guard(async()=>{const n=(prompt('Welfare type name')||'').trim();if(!n)return;await set(ref(db,'welfareTypes/W'+Date.now()),{name:n});await show();});
+      card.querySelector('.bf-sw').onclick=guard(async()=>{const o={};let bad=false;
+        card.querySelectorAll('tr[data-w]').forEach(tr=>{const r={};tr.querySelectorAll('input').forEach(i=>{const v=+i.value;if(i.value===''||v<0||(i.dataset.f==='weeks'&&!(v>=1&&Number.isInteger(v))))bad=true;r[i.dataset.f]=v;});o[tr.dataset.w]=r;});
+        if(bad){alert('Fees cannot be empty or negative, and weeks must be a whole number of 1 or more.');return;}
+        await set(ref(db,'welfareFees/'+sel),o);alert('Welfare fees saved for this branch.');});
+      card.querySelector('.bf-sl').onclick=guard(async()=>{
+        const t=[...card.querySelectorAll('input[data-d]')].map(i=>[+i.dataset.d,i.value===''?-1:+i.value]),f=+card.querySelector('.bf-fee').value;
+        if(t.some(x=>x[1]<0)||!(f>=0)){alert('Rates and the service fee cannot be empty or negative.');return;}
+        await set(ref(db,'loanSettingsBranch/'+sel),{tiers:t,fee:f});alert('Loan rates saved for this branch.');});
+    }
+    show();
+    const sw=window.switchTab;window.switchTab=(id,e)=>{sw(id,e);if(id==='feesCommissionsTab')show();};
+    })();
+
+    // ===== AUTO-ASSIGN MEMBERSHIP NUMBERS TO EXISTING MEMBERS (add-on) =====
+    (()=>{
+    const timer=setInterval(async()=>{
+      if(userRole!=='admin'&&userRole!=='director')return;
+      clearInterval(timer);
+      try{
+        const snap=await get(ref(db,'members'));if(!snap.exists())return;
+        const todo=Object.entries(snap.val()).filter(([,m])=>!String(m.membershipNo||'').trim()).sort((a,b)=>Number(a[1].createdAt||0)-Number(b[1].createdAt||0)||a[0].localeCompare(b[0]));
+        for(const [k] of todo)await ensureMembershipNo(k);
+        if(todo.length){alert(`${todo.length} existing member(s) now have a membership number. New members continue the same sequence automatically.`);if(typeof fetchAllMembers==='function')fetchAllMembers();}
+      }catch(e){console.warn('Membership numbering failed',e);}
+    },2000);
+    })();
+
+    // ===== INCOME TAB: ADMIN + DIRECTOR (add-on) =====
+    (()=>{
+    const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+    const kes=n=>'KES '+Number(n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}),r2=n=>Math.round(n*100)/100;
+    const ok=()=>userRole==='admin'||userRole==='director';
+    const panel=document.createElement('div');panel.id='incomeTab';panel.className='tab-content';$('loanTab').after(panel);
+    $('tabBtnLoans').insertAdjacentHTML('afterend','<button id="tabBtnIncome" class="tab-btn" style="display:none" onclick="switchTab(\'incomeTab\', event)">Income</button>');
+    setInterval(()=>{$('tabBtnIncome').style.display=ok()?'':'none';},500);
+    const day=t=>t?new Date(t).toLocaleDateString('en-CA'):'-';
+    let D=null,tab=0,from='',to='',branch='';
+    const T=[
+      {n:'Registration Fees',h:['Date','Membership No','Member','Branch','Fee Status','Amount']},
+      {n:'Service Fees',h:['Date','Fee Type','Reference','Member','Branch','Amount']},
+      {n:'Transaction Fees',h:['Date','Withdrawal Period','Reference','Member','Branch','Amount']},
+      {n:'Loan Interest',h:['Date','Loan ID','Member','Branch','Loan Amount','Rate (%)','Interest Charged']},
+      {n:'Investments',h:['Date','Investment ID','Investment','Amount Invested','Total Received','Profit Gained','Members Share (%)','Members Share (KES)','Organisation Share (%)','Organisation Share (KES)']}];
+    async function load(){
+      const [w,m,l,b,os,iv,it,is]=(await Promise.all(['withdrawals','members','loanRequests','branches','organisationSettings','investments','investmentTransactions','investmentSettings'].map(async p=>{try{return (await get(ref(db,p))).val()||{};}catch(e){return {};}})));
+      const bn=id=>id?(b[id]?.name||id):'COT MAIN BRANCH',rows=[[],[],[],[],[]];
+      const fee=Number(os.registrationFee??100);
+      Object.entries(m).forEach(([k,x])=>{const col=!!x.registrationFeeCharged;rows[0].push({t:+x.createdAt||0,b:x.branchId||'',c:[day(+x.createdAt),x.membershipNo||'-',x.name,bn(x.branchId),col?'Collected':'Pending',kes(fee)],a:fee,pend:!col});});
+      Object.entries(w).filter(([,x])=>x.status==='Approved').forEach(([id,x])=>{
+        const t=Date.parse(x.date)||0,wf=Number(x.withdrawalFee??(Number(x.transactionFee||0)-Number(x.serviceFee||0))),sf=Number(x.serviceFee||0),br=x.branchId||'';
+        if(sf>0)rows[1].push({t,b:br,c:[day(t),'Withdrawal',id,x.name,bn(br),kes(sf)],a:sf});
+        if(wf>0)rows[2].push({t,b:br,c:[day(t),x.withdrawalPeriodName||'-',id,x.name,bn(br),kes(wf)],a:wf});});
+      Object.entries(l).filter(([,x])=>x.disbursed).forEach(([id,x])=>{
+        const f=Number(x.fee||0),br=x.branchId||'',t=Date.parse(x.disbursed)||0;
+        if(f>0)rows[1].push({t,b:br,c:[day(t),'Loan',id,x.name,bn(br),kes(f)],a:f});
+        const i=r2(Number(x.charged||0)-f);
+        if(i>0){const lt=Math.max(t,...Object.values(x.log||{}).map(p=>Date.parse(p.date)||0));rows[3].push({t:lt,b:br,c:[day(lt),id,x.name,bn(br),kes(x.amount),(i/x.amount*100).toFixed(2),kes(i)],a:i});}});
+      const mr=Math.min(100,Math.max(0,Number(is.profitRate||0))),orr=100-mr;
+      Object.entries(iv).forEach(([id,x])=>{const ts=Object.values(it).filter(y=>y.investmentId===id),rec=r2(ts.reduce((n,y)=>n+Number(y.amount||0),0)),pr=Math.max(0,r2(rec-Number(x.amount||0)));
+        if(pr<=0)return;const t=Math.max(Date.parse(x.investmentDate||x.startDate)||0,...ts.map(y=>Date.parse(y.transactionDate)||0)),org=r2(pr*orr/100);
+        rows[4].push({t,b:undefined,p:pr,c:[day(t),id,x.name,kes(x.amount),kes(rec),kes(pr),mr+'%',kes(r2(pr-org)),orr+'%',kes(org)],a:org});});
+      D={rows,br:b};
+    }
+    function draw(){
+      const T0=T[tab],ts=t=>t,list=D.rows[tab].filter(r=>(!from||r.t>=Date.parse(from))&&(!to||r.t<=Date.parse(to)+864e5-1)&&(!branch||r.b===undefined||r.b===(branch==='main'?'':branch))).sort((a,b)=>b.t-a.t);
+      const coll=list.filter(r=>!r.pend),sum=a=>kes(r2(a.reduce((n,r)=>n+r.a,0)));
+      panel.innerHTML=`<h3>Income</h3><div>${T.map((x,i)=>`<button class="lf-t${i===tab?' on':''}" data-t="${i}">${x.n}</button>`).join('')}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><label>From <input type="date" class="ic-f" value="${from}"></label><label>To <input type="date" class="ic-t" value="${to}"></label><select class="ic-b"><option value="">All branches</option><option value="main"${branch==='main'?' selected':''}>COT MAIN BRANCH</option>${Object.entries(D.br).map(([id,b])=>`<option value="${id}"${id===branch?' selected':''}>${esc(b.name)}</option>`).join('')}</select><button class="ic-x">Export CSV</button></div>
+      <div class="stats-grid"><div class="stat-card"><h3>${tab===4?'Organisation Share of Investment Profit':'Total '+T0.n}</h3><p>${sum(tab===0?coll:list)}</p>${tab===0?`<small>Pending: ${sum(list.filter(r=>r.pend))}</small>`:''}${tab===4?`<small>Total profit gained: ${kes(r2(list.reduce((n,r)=>n+r.p,0)))}</small>`:''}</div></div>
+      <div style="overflow-x:auto"><table class="ic-tb"><thead><tr>${T0.h.map(h=>`<th>${h}</th>`).join('')}</tr><tr>${T0.h.map(()=>'<th><input class="ic-q" placeholder="Filter" style="width:100%;min-width:70px;padding:6px"></th>').join('')}</tr></thead><tbody>${list.map(r=>`<tr data-a="${r.a}" data-p="${r.pend?1:0}">${r.c.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${T0.h.length}">No records for these filters.</td></tr>`}</tbody><tfoot><tr><th colspan="${T0.h.length-1}">Total (shown)</th><th class="ic-sum"></th></tr></tfoot></table></div>`;
+      const q=[...panel.querySelectorAll('.ic-q')],rowsEl=()=>[...panel.querySelectorAll('tbody tr[data-a]')];
+      const total=()=>{panel.querySelector('.ic-sum').textContent=kes(r2(rowsEl().filter(r=>!r.classList.contains('wd-off')&&r.dataset.p!=='1').reduce((n,r)=>n+Number(r.dataset.a),0)));};
+      q.forEach(i=>i.oninput=()=>{rowsEl().forEach(tr=>tr.classList.toggle('wd-off',q.some((x,n)=>!(tr.cells[n]?.textContent||'').toLowerCase().includes(x.value.toLowerCase()))));total();});total();
+      panel.querySelector('.ic-f').onchange=e=>{from=e.target.value;draw();};panel.querySelector('.ic-t').onchange=e=>{to=e.target.value;draw();};panel.querySelector('.ic-b').onchange=e=>{branch=e.target.value;draw();};
+      panel.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=+b.dataset.t;draw();});
+      panel.querySelector('.ic-x').onclick=()=>{const rs=[T0.h,...rowsEl().filter(r=>!r.classList.contains('wd-off')).map(r=>[...r.cells].map(c=>c.textContent))];
+        const csv=rs.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=T0.n.replace(/ /g,'_')+'.csv';a.click();};
+    }
+    async function render(){if(!ok())return;try{await load();draw();}catch(e){panel.innerHTML='<p>Could not load income: '+esc(e.message)+'</p>';}}
+    const sw=window.switchTab;window.switchTab=(id,e)=>{sw(id,e);if(id==='incomeTab')render();};
+    })();
+
+    // ===== INVESTMENT MANAGEMENT MODULE (add-on) =====
+    (()=>{
+    const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+    const kes=n=>'KES '+Number(n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}),r2=n=>Math.round(n*100)/100;
+    const ok=()=>userRole==='admin'||userRole==='director',closed=i=>/closed/i.test(i.status||'');
+    document.head.insertAdjacentHTML('beforeend','<style>#tabBtnInvest{display:none!important}.im-row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.im-row>*{flex:1;min-width:150px}.im-chip{display:inline-block;background:#e3efe9;border-radius:14px;padding:4px 10px;margin:3px}.im-chip b{cursor:pointer;margin-left:6px}.im-badge{padding:2px 10px;border-radius:10px;font-weight:700;font-size:.8rem}.im-ACTIVE{background:#d4edda}.im-CLOSED{background:#e2e3e5}</style>');
+    const panel=document.createElement('div');panel.id='invMgmtTab';panel.className='tab-content';$('loanTab').after(panel);
+    $('tabBtnLoans').insertAdjacentHTML('afterend','<button id="tabBtnInv2" class="tab-btn" style="display:none" onclick="switchTab(\'invMgmtTab\', event)">Investments</button>');
+    setInterval(()=>{$('tabBtnInv2').style.display=ok()?'':'none';},500);
+    let inv={},tx={},mem={},cur=null,sel={lead:null,ben:{}},f={q:'',t:'',s:''};
+    const norm=s=>String(s||'ACTIVE').toUpperCase();
+    const txOf=id=>Object.entries(tx).filter(([,t])=>t.investmentId===id).map(([k,t])=>({id:k,...t})).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+    const fin=id=>{const i=inv[id],t=txOf(id),rec=r2(t.reduce((n,x)=>n+Number(x.amount||0),0)),a=Number(i.amount||0);return{rec,profit:Math.max(0,r2(rec-a)),out:r2(a-Math.min(rec,a)),n:t.length,t};};
+    const dur=i=>i.durationUnit?`${i.duration} ${i.durationUnit}`:String(i.duration||'-');
+    const mopts=()=>`<datalist id="imM">${Object.entries(mem).map(([k,m])=>`<option value="${esc(m.name)} (${esc(m.membershipNo||m.nationalId||'')})">`).join('')}</datalist>`;
+    const find=v=>{v=v.trim().toLowerCase();return Object.entries(mem).find(([,m])=>[`${m.name} (${m.membershipNo||m.nationalId||''})`,m.name,m.membershipNo,m.nationalId].some(x=>String(x||'').toLowerCase()===v));};
+    let warn='';async function load(){warn='';[inv,tx,mem]=await Promise.all(['investments','investmentTransactions','members'].map(async p=>{try{return (await get(ref(db,p))).val()||{};}catch(e){warn+=`Cannot read "${p}" (${e.message}). Allow read/write on it in your Firebase rules. `;return {};}}));}
+    const go=async(fn)=>{try{await load();fn();}catch(e){panel.innerHTML='<p>Could not load investments: '+esc(e.message)+'. Allow read/write on investments and investmentTransactions in your Firebase rules.</p>';}};
+    function dir(){
+      cur=null;
+      const rows=Object.keys(inv).filter(id=>{const i=inv[id];return(!f.q||(id+' '+i.name).toLowerCase().includes(f.q.toLowerCase()))&&(!f.t||i.investmentType===f.t)&&(!f.s||norm(i.status)===f.s);}).sort((a,b)=>String(inv[b].createdAt||b).localeCompare(String(inv[a].createdAt||a)));
+      panel.innerHTML=`<h3>Investments</h3>${warn?`<p style="color:#c0392b">${esc(warn)}</p>`:''}<div class="im-row"><input class="d-q" placeholder="Search by Investment ID or name" value="${esc(f.q)}"><select class="d-t"><option value="">All types</option>${['Business','Agriculture','Real Estate','Asset Acquisition','Group Project','Other'].map(t=>`<option${t===f.t?' selected':''}>${t}</option>`).join('')}</select><select class="d-s"><option value="">All statuses</option><option${f.s==='ACTIVE'?' selected':''}>ACTIVE</option><option${f.s==='CLOSED'?' selected':''}>CLOSED</option></select><button class="btn-submit d-new">+ New Investment</button></div>
+      <div style="overflow-x:auto"><table><thead><tr>${['Investment ID','Name','Type','Original Amount','Investment Date','Duration','Lead Individual','Beneficiaries','Total Received','Profit Gained','Outstanding Capital','Transactions','Status','Actions'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(id=>{const i=inv[id],x=fin(id),s=norm(i.status);return `<tr><td>${id}</td><td>${esc(i.name)}</td><td>${esc(i.investmentType||'-')}</td><td>${kes(i.amount)}</td><td>${esc(i.investmentDate||i.startDate||'-')}</td><td>${esc(dur(i))}</td><td>${esc(i.leadName||'-')}</td><td>${Object.keys(i.beneficiaries||{}).length}</td><td>${kes(x.rec)}</td><td>${kes(x.profit)}</td><td>${kes(x.out)}</td><td>${x.n}</td><td><span class="im-badge im-${s}">${s}</span></td><td><button data-r="${id}">Investment Return</button></td></tr>`;}).join('')||'<tr><td colspan="14">No investments found.</td></tr>'}</tbody></table></div>`;
+      panel.querySelector('.d-q').oninput=e=>{f.q=e.target.value;dir();panel.querySelector('.d-q').focus();};
+      panel.querySelector('.d-t').onchange=e=>{f.t=e.target.value;dir();};panel.querySelector('.d-s').onchange=e=>{f.s=e.target.value;dir();};
+      panel.querySelector('.d-new').onclick=form;panel.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>ret(b.dataset.r));
+    }
+    function form(){
+      sel={lead:null,ben:{}};
+      panel.innerHTML=`<button class="f-back">Back to directory</button><div class="pf-wrap" data-title="NEW INVESTMENT REGISTRATION FORM"><div class="im-row"><input class="n" placeholder="Investment Name"><select class="t"><option value="">Investment Type</option>${['Business','Agriculture','Real Estate','Asset Acquisition','Group Project','Other'].map(t=>`<option>${t}</option>`).join('')}</select></div>
+      <div class="im-row"><input class="a" type="number" min="1" step="any" placeholder="Investment Amount (KES)"><input class="d" type="date"><input class="du" type="number" min="1" step="1" placeholder="Duration"><select class="un"><option>Days</option><option>Months</option><option>Years</option></select></div>
+      ${mopts()}<label>Lead Individual (one member)</label><input class="l" list="imM" placeholder="Search by name or membership number"><div class="lc"></div>
+      <label>Beneficiaries (one or more members)</label><input class="b" list="imM" placeholder="Search and select a member"><div class="bc"></div>
+      <div class="im-row"><button class="btn-submit f-save">SAVE INVESTMENT</button><button class="f-clear">CLEAR FORM</button></div></div>`;
+      const q=s=>panel.querySelector(s),chips=()=>{q('.lc').innerHTML=sel.lead?`<span class="im-chip">${esc(sel.lead[1].name)} (${esc(sel.lead[1].membershipNo||'-')})</span>`:'';q('.bc').innerHTML=Object.entries(sel.ben).map(([k,m])=>`<span class="im-chip">${esc(m.name)} (${esc(m.membershipNo||'-')})<b data-x="${k}">&times;</b></span>`).join('');q('.bc').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{delete sel.ben[b.dataset.x];chips();});};
+      q('.l').onchange=e=>{const m=find(e.target.value);if(m){sel.lead=m;e.target.value='';chips();}};
+      q('.b').onchange=e=>{const m=find(e.target.value);if(m){sel.ben[m[0]]=m[1];e.target.value='';chips();}};
+      q('.f-back').onclick=()=>dir();q('.f-clear').onclick=form;
+      q('.f-save').onclick=async e=>{
+        const v=s=>q(s).value.trim(),amt=r2(+v('.a')),du=+v('.du');
+        if(!v('.n')||!v('.t')||!(amt>0)||!v('.d')||!(du>0)||!sel.lead||!Object.keys(sel.ben).length){alert('Fill in every field, choose one lead individual and at least one beneficiary.');return;}
+        e.target.disabled=true;
+        try{const id=await window.__nextId('INV','inv'),b={};Object.entries(sel.ben).forEach(([k,m])=>b[k]={name:m.name,no:m.membershipNo||''});
+          await set(ref(db,'investments/'+id),{name:v('.n'),investmentType:v('.t'),amount:amt,investmentDate:v('.d'),duration:du,durationUnit:q('.un').value,leadKey:sel.lead[0],leadName:sel.lead[1].name,leadNo:sel.lead[1].membershipNo||'',beneficiaries:b,status:'ACTIVE',createdBy:userRole,createdAt:getNowISOString(),txnCount:0});
+          alert('Investment '+id+' registered successfully.');await load();dir();}catch(x){alert('Could not save: '+x.message);e.target.disabled=false;}};
+    }
+    function ret(id){
+      cur=id;const i=inv[id],x=fin(id),s=norm(i.status),shut=closed(i);
+      panel.innerHTML=`<button class="r-back">Back to directory</button><h3>${id}: ${esc(i.name)}</h3>
+      <p>Type: <b>${esc(i.investmentType||'-')}</b> | Date: <b>${esc(i.investmentDate||i.startDate||'-')}</b> | Duration: <b>${esc(dur(i))}</b> | Lead: <b>${esc(i.leadName||'-')}</b> | Status: <span class="im-badge im-${s}">${s}</span></p>
+      <p>Beneficiaries: ${Object.values(i.beneficiaries||{}).map(b=>`<span class="im-chip">${esc(b.name)} (${esc(b.no||'-')})</span>`).join('')||'-'}</p>
+      <div class="stats-grid">${[['Original Investment',i.amount],['Total Amount Received',x.rec],['Total Profit Gained',x.profit],['Outstanding Capital',x.out]].map(([h,v])=>`<div class="stat-card"><h3>${h}</h3><p>${kes(v)}</p></div>`).join('')}<div class="stat-card"><h3>Transactions</h3><p>${x.n}</p></div></div>
+      <h4>Transaction History</h4><button class="r-print">Print history</button>
+      <div style="overflow-x:auto"><table><thead><tr>${['Transaction ID','Date','Amount Received','Payment Method','Reference','Received By','Remarks','Entered At','Actions'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${x.t.map(t=>`<tr><td>${t.id}</td><td>${esc(t.transactionDate)}</td><td>${kes(t.amount)}</td><td>${esc(t.paymentMethod)}</td><td>${esc(t.reference||'-')}</td><td>${esc(t.receivedBy)}</td><td>${esc(t.remarks||'-')}</td><td>${esc(t.createdAt)}</td><td><button data-p="${t.id}">Print</button></td></tr>`).join('')||'<tr><td colspan="9">No transactions yet.</td></tr>'}</tbody></table></div>
+      ${shut?`<p><b>Closed</b> on ${esc(i.closedAt)} by ${esc(i.closedBy)}. No further transactions can be added.</p>`:`<div class="im-row"><button class="btn-submit r-add">+ ADD NEW TRANSACTION</button><button class="r-close">CLOSE INVESTMENT</button></div><div class="r-form pf-wrap" data-title="INVESTMENT RETURN FORM" hidden><input class="ta" type="number" min="0.01" step="any" placeholder="Amount Received (KES)"><input class="td" type="date"><select class="tm"><option>M-Pesa</option><option>Cash</option><option>Bank Transfer</option><option>Other</option></select><input class="tr" placeholder="Transaction Reference (optional)"><input class="tb" readonly value="${esc(userRole)}"><textarea class="tk" placeholder="Remarks (optional)"></textarea><div class="im-row"><button class="btn-submit t-save">SAVE TRANSACTION</button><button class="t-cancel">CANCEL</button></div></div>`}`;
+      const q=s=>panel.querySelector(s),printHtml=(rows)=>{const w=window.open('','_blank');w.document.write(`<h3>${id}: ${esc(i.name)}</h3><table border="1" cellpadding="6" style="border-collapse:collapse"><tr><th>ID</th><th>Date</th><th>Amount</th><th>Method</th><th>Reference</th><th>Received By</th><th>Remarks</th></tr>${rows.map(t=>`<tr><td>${t.id}</td><td>${esc(t.transactionDate)}</td><td>${kes(t.amount)}</td><td>${esc(t.paymentMethod)}</td><td>${esc(t.reference||'')}</td><td>${esc(t.receivedBy)}</td><td>${esc(t.remarks||'')}</td></tr>`).join('')}</table><p>Received ${kes(x.rec)} | Profit ${kes(x.profit)} | Outstanding capital ${kes(x.out)}</p>`);w.document.close();w.print();};
+      q('.r-back').onclick=()=>dir();q('.r-print').onclick=()=>printHtml(x.t);panel.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>printHtml(x.t.filter(t=>t.id===b.dataset.p)));
+      if(shut)return;
+      q('.r-add').onclick=()=>q('.r-form').hidden=false;q('.t-cancel').onclick=()=>q('.r-form').hidden=true;
+      q('.r-close').onclick=async()=>{if(!confirm(`Close ${id}? No more transactions can be added after this. The members' share of the profit is then added to the withdrawal pool and paid to members when they withdraw.`))return;
+        let rt=0;try{rt=Number((await get(ref(db,'investmentSettings/profitRate'))).val()||0);}catch(e){}
+        const pf=fin(id).profit,sh=r2(pf*Math.min(100,Math.max(0,rt))/100);
+        const r=await runTransaction(ref(db,'investments/'+id),v=>v&&!closed(v)?{...v,status:'CLOSED',closedBy:userRole,closedAt:getNowISOString(),profit:pf,profitRate:rt,membersShare:sh}:undefined);
+        if(!r.committed){alert('This investment is already closed.');}await load();ret(id);};
+      q('.t-save').onclick=async e=>{
+        const amt=r2(+q('.ta').value),d=q('.td').value;if(!(amt>0)||!d){alert('Enter an amount above zero and the transaction date.');return;}
+        e.target.disabled=true;
+        try{const r=await runTransaction(ref(db,'investments/'+id),v=>v&&!closed(v)?{...v,txnCount:(v.txnCount||0)+1}:undefined);
+          if(!r.committed){alert('This investment is closed, so no more transactions can be added.');await load();ret(id);return;}
+          const tid=await window.__nextId('TXN','itx');
+          await set(ref(db,'investmentTransactions/'+tid),{investmentId:id,amount:amt,transactionDate:d,paymentMethod:q('.tm').value,reference:q('.tr').value.trim(),receivedBy:userRole,remarks:q('.tk').value.trim(),createdAt:getNowISOString()});
+          alert('Transaction '+tid+' saved.');await load();ret(id);}catch(x){alert('Could not save: '+x.message);e.target.disabled=false;}};
+    }
+    const sw=window.switchTab;window.switchTab=(id,e)=>{sw(id,e);if(id==='invMgmtTab')go(dir);};
+    })();
+
+    // ===== PROFESSIONAL FORM STYLE: HEADER + TITLE ON EVERY FORM (add-on) =====
+    (()=>{
+    document.head.insertAdjacentHTML('beforeend',`<style>
+    .pf-wrap,.lf-card{max-width:680px;border:1px solid var(--border-color,#d9dfdc);border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.07);margin:14px 0;padding:0}
+    .pf-head,.lf-card>h3{background:var(--primary-color,#1b4d3e);color:#fff;margin:0;padding:14px 20px;font-size:1.05rem;letter-spacing:.4px;text-transform:uppercase}
+    .pf-head small{display:block;font-size:.72rem;opacity:.85;text-transform:none;letter-spacing:0;margin-top:2px}
+    .pf-head h3{margin:0;font-size:1.05rem;color:#fff}
+    .pf-body{padding:18px 20px}.lf-card>:not(h3){margin-left:20px;margin-right:20px}.lf-card>h4:first-of-type{margin-top:18px}.lf-card>label:last-of-type,.lf-card>button{margin-bottom:18px}
+    .pf-body label,.lf-card label{display:block;font-weight:600;font-size:.85rem;margin:12px 0 4px;color:#2c3a35}
+    .pf-body input:not([type=checkbox]),.pf-body select,.pf-body textarea,.lf-card input:not([type=checkbox]):not([type=range]),.lf-card select{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #c9d3ce;border-radius:8px;font-size:.95rem;background:#fff}
+    .pf-body input:focus,.pf-body select:focus,.pf-body textarea:focus{outline:2px solid var(--primary-color,#1b4d3e);outline-offset:0}
+    .pf-body .btn-submit,.lf-card .btn-submit{margin-top:14px}
+    .pf-sec{margin:16px 0 4px;padding-bottom:4px;border-bottom:2px solid #e3efe9;color:var(--primary-color,#1b4d3e)}
+    </style>`);
+    const names={un:'Duration Unit',tm:'Payment Method',tb:'Received By (automatic)',tk:'Remarks (optional)'};
+    const label=el=>{
+      if(el.type==='checkbox'||el.type==='hidden'||el.dataset.lbl)return;el.dataset.lbl=1;
+      const t=names[[...el.classList].find(c=>names[c])]||el.getAttribute('placeholder')||(el.tagName==='SELECT'?(el.options[0]?.textContent||''):'');
+      if(!t||el.previousElementSibling?.tagName==='LABEL')return;
+      const l=document.createElement('label');l.textContent=t;
+      if(el.parentNode.classList.contains('im-row')||el.parentNode.style.display==='flex'){const d=document.createElement('div');d.style.cssText='flex:1;min-width:150px';el.parentNode.insertBefore(d,el);d.append(l,el);}else el.parentNode.insertBefore(l,el);
+    };
+    function dress(w){
+      if(w.dataset.pro)return;w.dataset.pro=1;
+      const head=document.createElement('div');head.className='pf-head';head.innerHTML='<h3></h3><small>Circle of Trust Microfinance</small>';head.firstChild.textContent=w.dataset.title||'Form';
+      const body=document.createElement('div');body.className='pf-body';while(w.firstChild)body.appendChild(w.firstChild);
+      w.append(head,body);body.querySelectorAll('input,select,textarea').forEach(label);
+    }
+    let wait;const run=()=>{wait=0;document.querySelectorAll('.pf-wrap:not([data-pro])').forEach(dress);};
+    new MutationObserver(()=>{wait=wait||setTimeout(run,60);}).observe(document.body,{childList:true,subtree:true});run();
+    })();
+
+    // ===== SAVING DEPOSIT FORM HEADER (add-on) =====
+    (()=>{
+    document.head.insertAdjacentHTML('beforeend','<style>#addSavingsModal .modal-header{background:var(--primary-color,#1b4d3e);margin:-24px -24px 16px;padding:14px 20px;border-radius:12px 12px 0 0;border:0}#addSavingsModal .modal-header h3{color:#fff !important;margin:0;text-transform:uppercase;letter-spacing:.4px;font-size:1.05rem}#addSavingsModal .close-btn{color:#fff}#addSavingsModal label{display:block;font-weight:600;font-size:.85rem;margin:12px 0 4px}#addSavingsModal input:not([type=checkbox]),#addSavingsModal select{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #c9d3ce;border-radius:8px}</style>');
+    const h=document.querySelector('#addSavingsModal .modal-header h3');if(h){h.innerHTML='SAVING DEPOSIT FORM<small style="display:block;opacity:.85;font-size:.72rem;text-transform:none;letter-spacing:0">Circle of Trust Microfinance</small>';}
+    })();
+
+    // ===== PROFESSIONAL LOOK FOR ALL TAB PAGES (add-on, styling only) =====
+    (()=>{
+    document.head.insertAdjacentHTML('beforeend',`<style>@media screen{
+    .tab-content{animation:uiFade .2s ease}@keyframes uiFade{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:none}}
+    .tab-content>h3,.statement-header h2,.statement-header h3{color:var(--primary-color,#1b4d3e);font-weight:700;letter-spacing:.2px}
+    .statement-header{padding-bottom:10px;margin-bottom:14px;border-bottom:2px solid #e3efe9}
+    .tab-content table{border-collapse:separate;border-spacing:0;width:100%;background:#fff;border:1px solid #e1e7e4;border-radius:10px;overflow:hidden;font-size:.9rem}
+    .tab-content thead th{background:var(--primary-color,#1b4d3e);color:#fff;text-align:left;padding:11px 12px;font-weight:600;font-size:.78rem;text-transform:uppercase;letter-spacing:.35px;white-space:nowrap;border:0}
+    .tab-content thead tr+tr th{background:#eef3f0;padding:6px 8px;text-transform:none}
+    .tab-content tbody td{padding:10px 12px;border-bottom:1px solid #edf1ef;vertical-align:middle}
+    .tab-content tbody tr:nth-child(even){background:#f8faf9}.tab-content tbody tr:hover{background:#eaf4ef}
+    .tab-content tfoot th,.tab-content tfoot td{background:#eef3f0;color:#1b3a2f;padding:10px 12px;font-weight:700}
+    .stat-card{border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.06);border:1px solid #e4eae7;transition:transform .15s,box-shadow .15s}
+    .stat-card:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.1)}
+    .stat-card h3{font-size:.76rem;text-transform:uppercase;letter-spacing:.4px;color:#5a6b64}.stat-card p{font-weight:800}
+    .statement-section,.fc-card{border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.05);border:1px solid #e4eae7}
+    .btn-submit{border-radius:8px;font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,.12);transition:filter .15s,transform .1s}
+    .btn-submit:hover:not(:disabled){filter:brightness(1.08)}.btn-submit:active:not(:disabled){transform:translateY(1px)}
+    .tab-content input:not([type=checkbox]):not([type=radio]):not([type=range]),.tab-content select,.tab-content textarea{border:1px solid #c9d3ce;border-radius:8px}
+    .tab-content input:focus,.tab-content select:focus,.tab-content textarea:focus{outline:2px solid var(--primary-color,#1b4d3e);outline-offset:0}
+    .admin-tabs .tab-btn{border-radius:10px;transition:background .15s,transform .15s}.admin-tabs .tab-btn:hover{transform:translateX(2px)}
+    .modal-content{border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+    .badge{border-radius:10px;font-weight:600}
+    .empty-state{color:#7a8a83;font-style:italic;text-align:center}
+    }</style>`);
     })();
 </script>
 </body>
