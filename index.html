@@ -645,7 +645,7 @@
               </tr>
             </thead>
             <tbody id="savingsHistoryTableBody">
-              <tr><td colspan="5" class="empty-state">Loading saving history...</td></tr>
+              <tr><td colspan="6" class="empty-state">Loading saving history...</td></tr>
             </tbody>
           </table>
         </div>
@@ -1661,9 +1661,10 @@
           });
 
           if (m.transactions && m.transactions.length > 0) {
-            m.transactions.forEach(t => {
-              if (t.credit && t.credit !== "-") {
+            m.transactions.forEach((t, ti) => {
+              if (t.credit && t.credit !== "-" && !/\bloan\b/i.test(t.desc || "")) {
                 allSavingRecords.push({
+                  txid: window.txId(m, ti, t),
                   dateTime: t.date,
                   memberName: m.name || m.nationalId || key,
                   amount: t.credit,
@@ -1703,12 +1704,13 @@
     function renderSavingsHistoryTable(records) {
       const tbody = document.getElementById("savingsHistoryTableBody");
       if (!records || records.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="empty-state">No saving transactions recorded.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No saving transactions recorded.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = records.map(r => `
         <tr>
+          <td>${r.txid || '-'}</td>
           <td>${r.dateTime.replace('T', ' ')}</td>
           <td><strong>${r.memberName}</strong></td>
           <td>${r.account || "General"}</td>
@@ -2921,17 +2923,17 @@
       customStatementRows = [];
       Object.entries(members).forEach(([key, m]) => {
         if (selected !== "ALL" && key !== selected) return;
-        (m.transactions || []).forEach(t => {
+        (m.transactions || []).forEach((t, ti) => {
           let date = String(t.date || "").slice(0, 10);
           if (/^\d{2}-\d{2}-\d{4}$/.test(date)) { const [dd, mm, yyyy] = date.split("-"); date = `${yyyy}-${mm}-${dd}`; }
           if (from && date && date < from) return;
           if (to && date && date > to) return;
-          customStatementRows.push({ member: m.name || m.nationalId, date: t.date || "", desc: t.desc || "", debit: t.debit, credit: t.credit, balance: t.balance });
+          customStatementRows.push({ id: window.txId(m, ti, t), member: m.name || m.nationalId, date: t.date || "", desc: t.desc || "", debit: t.debit, credit: t.credit, balance: t.balance });
         });
       });
       customStatementRows.sort((a, b) => new Date(a.date) - new Date(b.date));
       document.getElementById("customStatementTitle").innerText = selected === "ALL" ? "All Members Statement" : (members[selected]?.name || "Member Statement");
-      document.getElementById("customStatementArea").innerHTML = `<table><thead><tr><th>Date</th><th>Member</th><th>Description</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead><tbody>${customStatementRows.length ? customStatementRows.map(r => `<tr><td>${String(r.date).replace("T", " ")}</td><td>${r.member}</td><td>${r.desc}</td><td>${r.debit === "-" ? "-" : "KES " + Number(r.debit || 0).toLocaleString()}</td><td>${r.credit === "-" ? "-" : "KES " + Number(r.credit || 0).toLocaleString()}</td><td>KES ${Number(r.balance || 0).toLocaleString()}</td></tr>`).join("") : `<tr><td colspan="6" class="empty-state">No transactions found.</td></tr>`}</tbody></table>`;
+      document.getElementById("customStatementArea").innerHTML = `<table><thead><tr><th>Transaction ID</th><th>Date</th><th>Member</th><th>Description</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead><tbody>${customStatementRows.length ? customStatementRows.map(r => `<tr><td>${r.id}</td><td>${String(r.date).replace("T", " ")}</td><td>${r.member}</td><td>${r.desc}</td><td>${r.debit === "-" ? "-" : "KES " + Number(r.debit || 0).toLocaleString()}</td><td>${r.credit === "-" ? "-" : "KES " + Number(r.credit || 0).toLocaleString()}</td><td>KES ${Number(r.balance || 0).toLocaleString()}</td></tr>`).join("") : `<tr><td colspan="7" class="empty-state">No transactions found.</td></tr>`}</tbody></table>`;
     };
     function addStampToPDF(doc) {
       if (!organisationSettings.stamp) return;
@@ -2942,7 +2944,7 @@
       const doc = new window.jspdf.jsPDF();
       doc.setFontSize(16); doc.text(organisationSettings.name || "Circle of Trust (COT)", 14, 15);
       doc.setFontSize(12); doc.text(document.getElementById("customStatementTitle").innerText, 14, 25);
-      doc.autoTable({ startY: 35, head: [["Date", "Member", "Description", "Debit", "Credit", "Balance"]], body: customStatementRows.map(r => [r.date, r.member, r.desc, r.debit, r.credit, r.balance]) });
+      doc.autoTable({ startY: 35, head: [["Transaction ID", "Date", "Member", "Description", "Debit", "Credit", "Balance"]], body: customStatementRows.map(r => [r.id, r.date, r.member, r.desc, r.debit, r.credit, r.balance]) });
       addStampToPDF(doc); doc.save("COT-custom-statement.pdf");
     };
     window.exportMemberStatementPDF = function() {
@@ -2961,7 +2963,7 @@
       doc.autoTable({ startY: 35, head: [["Date", "Description", "Debit", "Credit", "Balance"]], body: (m.transactions || []).map(t => [t.date, t.desc, t.debit, t.credit, t.balance]) });
       addStampToPDF(doc); doc.save("member-statement.pdf");
     };
-    window.printCustomStatement = function() { const rows=customStatementRows||[]; const win=window.open('','_blank'); if(!win){alert('Allow pop-ups to open the statement page.');return;} const html=rows.map(r=>`<tr><td>${r.date}</td><td>${r.member}</td><td>${r.desc}</td><td>${r.debit??'-'}</td><td>${r.credit??'-'}</td><td>${r.balance??''}</td></tr>`).join(''); win.document.write(`<html><head><title>Statement Preview</title><style>body{font-family:Arial;padding:24px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ccc;padding:7px}button{padding:10px;background:#1b4d3e;color:white;border:0}</style></head><body><h2>${organisationSettings.name||'Circle of Trust'}</h2><h3>${document.getElementById('customStatementTitle').innerText}</h3><p>Date prepared: ${new Date().toLocaleString()}</p><button onclick='window.opener.exportCustomStatementPDF()'>Export Password-Protected PDF</button><table><thead><tr><th>Date</th><th>Member</th><th>Description</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead><tbody>${html}</tbody></table></body></html>`); win.document.close(); };
+    window.printCustomStatement = function() { const rows=customStatementRows||[]; const win=window.open('','_blank'); if(!win){alert('Allow pop-ups to open the statement page.');return;} const html=rows.map(r=>`<tr><td>${r.id}</td><td>${r.date}</td><td>${r.member}</td><td>${r.desc}</td><td>${r.debit??'-'}</td><td>${r.credit??'-'}</td><td>${r.balance??''}</td></tr>`).join(''); win.document.write(`<html><head><title>Statement Preview</title><style>body{font-family:Arial;padding:24px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ccc;padding:7px}button{padding:10px;background:#1b4d3e;color:white;border:0}</style></head><body><h2>${organisationSettings.name||'Circle of Trust'}</h2><h3>${document.getElementById('customStatementTitle').innerText}</h3><p>Date prepared: ${new Date().toLocaleString()}</p><button onclick='window.opener.exportCustomStatementPDF()'>Export Password-Protected PDF</button><table><thead><tr><th>Transaction ID</th><th>Date</th><th>Member</th><th>Description</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead><tbody>${html}</tbody></table></body></html>`); win.document.close(); };
 
     window.filterTableRows = function(tbodyId, query) {
       const q=String(query||'').toLowerCase(); const body=document.getElementById(tbodyId); if(!body)return;
@@ -3087,7 +3089,7 @@
     }
     window.exportCustomStatementPDF=function(){
       const selected=document.getElementById('statementMemberSelect').value;const members=window.statementMemberCache||{};const password=selected==='ALL'?(organisationSettings.generalStatementPassword||'00000000'):(members[selected]?.nationalId||selected);
-      createProtectedPdf(document.getElementById('customStatementTitle').innerText,['Date','Member','Description','Debit','Credit','Balance'],customStatementRows.map(r=>[r.date,r.member,r.desc,String(r.debit??'-'),String(r.credit??'-'),String(r.balance??'')]),password,'COT-custom-statement.pdf');
+      createProtectedPdf(document.getElementById('customStatementTitle').innerText,['Transaction ID','Date','Member','Description','Debit','Credit','Balance'],customStatementRows.map(r=>[r.id,r.date,r.member,r.desc,String(r.debit??'-'),String(r.credit??'-'),String(r.balance??'')]),password,'COT-custom-statement.pdf');
     };
     window.exportViewedMemberPDF=function(){const m=window.currentViewedStatementMember;if(!m)return;createProtectedPdf(`${m.name||'Member'} - Member Statement`,['Date','Description','Debit','Credit','Balance'],(m.transactions||[]).map(t=>[t.date||'',t.desc||'',String(t.debit??'-'),String(t.credit??'-'),String(t.balance??'')]),m.nationalId||'00000000','member-statement.pdf');};
     window.exportMemberStatementPDF=function(){alert('Member statements are view-only. Printing and exporting are disabled.');};
@@ -4984,17 +4986,25 @@
       if(!r.committed){alert('This request has already been answered.');return;}
       try{await notify(l0.memberKey,`GA_${id}_${me}_${Date.now()}`,what==='acc'?'Guarantor accepted':'Guarantor rejected',`${g0.name} has ${what==='acc'?'accepted':'rejected'} to guarantee ${money(g0.amount)} of your loan ${id}.`,'GUARANTEE_REQUEST');}catch(e){}
     }
+    function ltx(box){
+      const ms=self_=>Object.entries(M).filter(([k,m])=>self_?k===currentLoggedInMemberKey:dir()||(m.branchId||'')===currentBranchId);
+      const mineOnly=!head()&&!dir(),rows=[];
+      ms(mineOnly).forEach(([k,m])=>(Array.isArray(m.transactions)?m.transactions:Object.values(m.transactions||{})).filter(Boolean).forEach((t,i)=>{if(/\bloan\b/i.test(t.desc||t.description||''))rows.push({n:m.name,m,t,i});}));
+      const ts=x=>Date.parse(x.t.createdAt||x.t.date)||0;rows.sort((a,b)=>ts(b)-ts(a)||b.i-a.i);
+      const c=v=>v&&v!=='-'?money(v):'-';
+      box.innerHTML=`<h4>Loan Transactions</h4><div style="overflow-x:auto"><table><thead><tr><th>Transaction ID</th><th>Date</th>${mineOnly?'':'<th>Member</th>'}<th>Description</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(window.txId(r.m,r.i,r.t))}</td><td>${esc(r.t.date)}</td>${mineOnly?'':`<td>${esc(r.n)}</td>`}<td>${esc(r.t.desc||r.t.description)}</td><td>${c(r.t.debit)}</td><td>${c(r.t.credit)}</td><td>${c(r.t.balance)}</td></tr>`).join('')||`<tr><td colspan="${mineOnly?6:7}">No loan transactions yet.</td></tr>`}</tbody></table></div>`;
+    }
     function gdir(box){
       const rows=mine().filter(([,l])=>Number(l.excess||0)>0||l.guarantors).reverse();
       box.innerHTML=`<h4>Loan guarantees${dir()?' (all branches)':' (my branch)'}</h4><div style="overflow-x:auto"><table><thead><tr><th>Loan ID</th><th>Borrower</th><th>Loan Amount</th><th>Guarantee Needed</th><th>Guarantors</th><th>Loan Status</th><th>Loan Balance</th></tr></thead><tbody>${rows.map(([id,l])=>`<tr><td>${id}</td><td>${esc(l.name)}</td><td>${money(l.amount)}</td><td>${money(l.excess)}</td><td>${Object.values(l.guarantors||{}).map(g=>`<span style="color:${COL[g.status]}">${ICO[g.status]} ${esc(g.name)} (${money(g.amount)}): ${g.status}</span>`).join('<br>')||'None added yet'}</td><td>${esc(l.status)}</td><td>${l.status==='Active'||l.status==='Repaid'?money(owed(l)):'-'}</td></tr>`).join('')||'<tr><td colspan="7">No loans with guarantors.</td></tr>'}</tbody></table></div>`;
     }
     const render=guard(async root=>{
-      await load();const self=!root.dataset.staff, tabs=self?['My Loans','New Loan','Guarantee']:['Loans Issued','Loan Repayment','Guarantee'];
+      await load();const self=!root.dataset.staff, tabs=self?['My Loans','New Loan','Guarantee','Loan Transactions']:['Loans Issued','Loan Repayment','Guarantee','Loan Transactions'];
       const t=+root.dataset.tab||0;
       root.innerHTML=`<div>${tabs.map((n,i)=>`<button class="lf-t${i===t?' on':''}" data-t="${i}">${n}</button>`).join('')}</div><div class="lf-body"></div>`;
       const body=root.querySelector('.lf-body');
       const back=()=>{root.dataset.tab=0;render(root)};
-      if(t===0)table(body);else if(self&&t===2)guarantee(body);else if(!self&&t===2)gdir(body);else if(self)appForm(body,true,back);else repay(body);
+      if(t===0)table(body);else if(self&&t===2)guarantee(body);else if(!self&&t===2)gdir(body);else if(t===3)ltx(body);else if(self)appForm(body,true,back);else repay(body);
       root.onclick=guard(async e=>{const b=e.target.closest('button');if(!b)return;
         if(b.dataset.t){root.dataset.tab=b.dataset.t;await render(root);}
         else if(b.dataset.g){b.disabled=true;await gAct(b.dataset.id,b.dataset.g);await render(root);}
@@ -5222,7 +5232,7 @@
 
     // ===== TAB ORDER FOR ALL PORTALS (add-on) =====
     (()=>{
-    const order=[/^Dashboard/i,/^(All Members|Members Directory)/i,/^Branches/i,/^(Saving Transactions)/i,/^Transactions/i,/^(Loans|Branch Loans)$/i,/^Loan Approvals/i,/^(Withdrawal Requests|Branch Withdrawals|Withdrawal Directory)/i,/^Fines/i,/^Commissions/i,/^Income/i,/^Investments/i,/^Rates/i,/^Petty Cash/i,/^Custom Statements/i,/^Notifications/i,/^Chat/i,/^Roles/i,/^Recycle/i,/^Cancel/i,/^My Profile/i,/^My Savings/i,/^My Loans/i,/^My Withdrawals/i,/^Settings/i];
+    const order=[/^Dashboard/i,/^(All Members|Members Directory)/i,/^Branches/i,/^(Saving Transactions)/i,/^Transactions/i,/^(Loans|Branch Loans)$/i,/^Loan Approvals/i,/^(Withdrawal Requests|Branch Withdrawals|Withdrawal Directory)/i,/^Fines/i,/^Commissions/i,/^Income/i,/^Investments/i,/^Rates/i,/^Services/i,/^Petty Cash/i,/^Custom Statements/i,/^Notifications/i,/^Chat/i,/^Roles/i,/^Recycle/i,/^Cancel/i,/^My Profile/i,/^My Savings/i,/^My Loans/i,/^My Withdrawals/i,/^Settings/i];
     const rank=b=>{const t=b.textContent.trim().replace(/\s+/g,' ');const i=order.findIndex(r=>r.test(t));return i<0?order.length-1.5:i;};
     const boxes=()=>['adminTabsContainer','memberTabsContainer'].map(id=>document.getElementById(id)).concat([document.getElementById('tabBtnMgrDashboard')?.parentElement]).filter(Boolean);
     const apply=()=>boxes().forEach(box=>{
@@ -5713,9 +5723,10 @@
       document.querySelectorAll(sel).forEach(i=>{const tr=i.closest('tr');if(tr&&tr.parentNode)tr.remove();});
       const tb=document.getElementById('transactionTableBody');
       if(tb){
+        [...tb.rows].forEach(r=>{if(r.cells.length>=2)r.classList.toggle('wd-off',/\bloan\b/i.test((r.cells[1+(r.dataset.tid?1:0)]||r.cells[1]).textContent));});
         const h=tb.closest('table').tHead?.rows[0];
-        if(h&&!h.dataset.ac&&h.cells.length>=2){h.dataset.ac=1;h.cells[1].insertAdjacentHTML('afterend','<th>Account</th>');}
-        [...tb.rows].forEach(r=>{if(r.dataset.ac||r.cells.length<3)return;r.dataset.ac=1;const c=r.insertCell(2);c.textContent=acct(r.cells[1].textContent.trim());});
+        if(h&&!h.dataset.ac&&h.cells.length>=2){h.dataset.ac=1;h.cells[h.dataset.tid?2:1].insertAdjacentHTML('afterend','<th>Account</th>');}
+        [...tb.rows].forEach(r=>{if(r.dataset.ac||r.cells.length<3)return;r.dataset.ac=1;const o=r.dataset.tid?1:0;const c=r.insertCell(2+o);c.textContent=acct(r.cells[1+o].textContent.trim());});
       }
     }
     new MutationObserver(()=>{wait=wait||setTimeout(run,50);}).observe(document.body,{childList:true,subtree:true});run();
@@ -5753,6 +5764,112 @@
     item.onclick=()=>{const b=target();closeProfileMenu();if(b)b.click();};
     const base=window.toggleProfileMenu;
     window.toggleProfileMenu=function(e){base(e);item.style.display=target()?'':'none';};
+    })();
+
+    // ===== TRANSACTION ID ON STATEMENTS AND REPORTS (add-on) =====
+    window.txId=(m,i,t)=>t&&t.id?t.id:`TX${String((m&&(m.membershipNo||m.nationalId))||'').replace(/[^A-Za-z0-9]/g,'')}-${String(i+1).padStart(4,'0')}`;
+    (()=>{
+    const th0=document.querySelector('#savingsTab thead tr');if(th0)th0.insertAdjacentHTML('afterbegin','<th>Transaction ID</th>');
+    let wait;
+    function run(){
+      wait=0;
+      const tb=document.getElementById('transactionTableBody');if(!tb||!currentLoggedInMemberData)return;
+      const h=tb.closest('table').tHead&&tb.closest('table').tHead.rows[0];
+      if(h&&!h.dataset.tid){h.dataset.tid=1;h.insertAdjacentHTML('afterbegin','<th>Transaction ID</th>');}
+      const rows=[...tb.rows].filter(r=>!r.dataset.tid&&r.cells.length>=3);if(!rows.length)return;
+      const m=currentLoggedInMemberData,txs=Array.isArray(m.transactions)?m.transactions:Object.values(m.transactions||{});
+      const all=[...tb.rows].filter(r=>r.dataset.tid||r.cells.length>=3);
+      const first=(all[0].cells[all[0].dataset.tid?1:0].textContent||'').trim();
+      const fwd=txs.length&&String((txs[0]||{}).date||'').replace('T',' ').slice(0,10)===first.replace('T',' ').slice(0,10)||!txs.length;
+      all.forEach((r,k)=>{if(r.dataset.tid)return;r.dataset.tid=1;const idx=all.length===txs.length?(fwd?k:txs.length-1-k):-1;
+        const td=r.insertCell(0);td.textContent=idx>=0?window.txId(m,idx,txs[idx]):'-';});
+    }
+    new MutationObserver(()=>{wait=wait||setTimeout(run,80);}).observe(document.body,{childList:true,subtree:true});run();
+    })();
+
+    // ===== FIT THE WINDOW ON OPEN (add-on, styling only) =====
+    document.head.insertAdjacentHTML('beforeend','<style>@media screen{html,body{width:100%;max-width:100%;overflow-x:hidden}body{padding:12px clamp(8px,2vw,28px)}.container{max-width:100% !important;width:100% !important}img,canvas,svg,video{max-width:100%;height:auto}#adminPanel,#portalContent,.tab-content,.statement-section,.fc-card{min-width:0;max-width:100%}.modal-content{width:min(95vw,640px);max-width:95vw}.pf-wrap,.lf-card{max-width:min(680px,100%)}}@media screen and (max-width:900px){.tab-content table{display:block;overflow-x:auto;max-width:100%;white-space:nowrap}.stats-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr)) !important}}</style>');
+
+    // ===== ADMIN SERVICES TAB: TABS ON THE LEFT, ACTIVITIES WITH USER PERMISSIONS (add-on) =====
+    (()=>{
+    const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+    // [id, tab name, description, tab-button regex, activities [id, name, description, CSS selector or null, text filter]]
+    const SV=[
+      ['savings','Savings','Saving deposits, balances and saving history.',/^(Saving Transactions|My Savings)/i,[['sav.add','Add saving deposit','Record a new saving transaction.']]],
+      ['loans','Loans','Loan applications, approvals, repayments and loan transactions.',/^(Loans|Branch Loans|My Loans)$/i,[
+        ['loans.apply','Apply for a loan','Open and submit the loan application form (New Loan).','.lf-t,.lf-new','New Loan'],
+        ['loans.approve','Approve or reject a loan','Branch Head review of loan applications.','button[data-a="ok"],button[data-a="no"]'],
+        ['loans.accept','Accept a loan (activate)','Director acceptance that activates the loan.','button[data-a="accept"]'],
+        ['loans.repay','Record loan repayment','Enter and submit loan repayments.','.lf-t','Loan Repayment'],
+        ['loans.guarantor','Add loan guarantor','Request members to guarantee a loan.','.gd-add'],
+        ['loans.respond','Accept or reject a guarantee request','Respond when asked to guarantee a loan.','button[data-g]']]],
+      ['guarantee','Loan Guarantee','Guarantee tab on the Loans page.',/^Guarantee/i,[]],
+      ['withdrawals','Withdrawals','Withdrawal requests, approvals and withdrawal periods.',/^(Withdrawal Requests|Branch Withdrawals|My Withdrawals)/i,[
+        ['wd.approve','Approve withdrawal','Approve a member withdrawal request.'],['wd.reject','Reject withdrawal','Reject a member withdrawal request.'],['wd.period','Approve withdrawal period','Approve a withdrawal period.']]],
+      ['fines','Fines','Recording and managing fines.',/^Fines/i,[]],
+      ['commissions','Commissions','Commission wallet, directory and statements.',/^(Commissions|My Commissions)/i,[['comm.redeem','Redeem commission to savings','Move commission balance to savings.','.cm-go']]],
+      ['income','Income','Fee, interest and investment income reports.',/^Income/i,[]],
+      ['investments','Investments','Investment registration, returns and closure.',/^Investments/i,[
+        ['inv.new','Register new investment','Open the New Investment form.','.d-new'],['inv.txn','Add investment transaction','Record amounts received on an investment.','.r-add'],['inv.close','Close investment','Close an investment.','.r-close']]],
+      ['petty','Petty Cash','Petty cash wallet and issuing.',/^Petty Cash/i,[['petty.new','Issue petty cash','Open the Petty Cash form.','.pc-new']]],
+      ['rates','Rates & Fees','Welfare, loan, branch fee and target settings.',/^Rates/i,[]],
+      ['statements','Custom Statements','Member and all-member statements.',/^Custom Statements/i,[]],
+      ['notifications','Notifications','System and member notifications.',/^Notifications/i,[]],
+      ['chat','Chat','Messaging between users.',/^Chat/i,[]],
+      ['branches','Branches','Branch set-up and branch hub.',/^Branches/i,[]],
+      ['members','Members Directory','Member lists and registration.',/^(All Members|Members Directory)/i,[['mem.register','Register new member','Add a new member to a branch.']]],
+      ['roles','Roles & Users','User roles and staff accounts.',/^Roles/i,[]],
+      ['recycle','Recycle Bin','Restoring deleted records.',/^Recycle/i,[]],
+      ['cancel','Cancellation Requests','Cancelling approved activity.',/^Cancel/i,[]]];
+    const ACT=SV.flatMap(s=>s[4]);
+    document.head.insertAdjacentHTML('beforeend','<style>.svc-off{display:none!important}.sv-wrap{display:grid;grid-template-columns:230px 1fr;gap:16px}.sv-left button{display:block;width:100%;text-align:left;margin-bottom:6px;padding:10px 12px;border:1px solid #d9dfdc;border-radius:8px;background:#fff;cursor:pointer}.sv-left button.on{background:var(--primary-color,#1b4d3e);color:#fff}@media(max-width:760px){.sv-wrap{grid-template-columns:1fr}}</style>');
+    const panel=document.createElement('div');panel.id='servicesTab';panel.className='tab-content';$('loanTab').after(panel);
+    $('tabBtnLoans').insertAdjacentHTML('afterend','<button id="tabBtnServices" class="tab-btn" style="display:none" onclick="switchTab(\'servicesTab\', event)">Services</button>');
+    let P={},users=null,cur='savings';
+    const loadP=async()=>{try{P=(await get(ref(db,'servicePermissions'))).val()||{};}catch(e){}};
+    const label=id=>{const p=P[id];if(!p||!p.restricted)return 'Everyone with access';const n=Object.keys(p.users||{}).length;return `Only ${n} selected user${n===1?'':'s'}`;};
+    async function render(){
+      if(userRole!=='admin')return;await loadP();
+      const m=SV.find(x=>x[0]===cur);
+      panel.innerHTML=`<h3>Services</h3><div class="sv-wrap"><div class="sv-left">${SV.map(x=>`<button data-m="${x[0]}" class="${x[0]===cur?'on':''}">${x[1]}</button>`).join('')}</div><div><h4>${m[1]}</h4><p>${m[2]}</p><div style="overflow-x:auto"><table><thead><tr><th>Service / Activity</th><th>Description</th><th>Who can use it</th><th>Action</th></tr></thead><tbody>
+      <tr><td><b>Access to the ${m[1]} tab</b></td><td>Show this tab on portals.</td><td>${label(m[0])}</td><td><button data-p="${m[0]}">Permission</button></td></tr>
+      ${m[4].map(a=>`<tr><td>${a[1]}</td><td>${a[2]}</td><td>${label(a[0])}</td><td><button data-p="${a[0]}">Permission</button></td></tr>`).join('')}</tbody></table></div></div></div>`;
+      panel.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{cur=b.dataset.m;render();});
+      panel.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>perm(b.dataset.p));
+    }
+    async function perm(id){
+      const nm=(SV.find(x=>x[0]===id)||ACT.find(x=>x[0]===id)||[id,id])[1];
+      if(!users){users=[];try{const [m,g]=await Promise.all([get(ref(db,'members')),get(ref(db,'managers'))]);
+        Object.entries(m.val()||{}).forEach(([k,x])=>users.push([k,`${x.name||''} (${x.membershipNo||x.nationalId||'member'})`]));
+        Object.entries(g.val()||{}).forEach(([k,x])=>users.push(['mgr:'+k,`${x.name||k} (staff)`]));}catch(e){}
+        users.push(['director','Director (staff)']);}
+      const c0=P[id]||{},sel={...(c0.users||{})};
+      const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px';
+      d.innerHTML=`<div class="pf-wrap" data-title="PERMISSION: ${esc(nm).toUpperCase()}" style="width:100%;max-width:520px;background:#fff;margin:0"><label><input type="radio" name="sp" value="all"${c0.restricted?'':' checked'}> Everyone who normally has this service</label><label><input type="radio" name="sp" value="sel"${c0.restricted?' checked':''}> Only the selected users</label><input class="sp-q" placeholder="Search users"><div class="sp-l" style="max-height:240px;overflow:auto;border:1px solid #c9d3ce;border-radius:8px;padding:6px"></div><small class="sp-n"></small><div style="display:flex;gap:8px;margin-top:10px"><button class="btn-submit sp-save">Save</button><button class="sp-x">Cancel</button></div></div>`;
+      document.body.appendChild(d);
+      const q=c=>d.querySelector(c),draw=()=>{const f=q('.sp-q').value.toLowerCase();
+        q('.sp-l').innerHTML=users.filter(u=>u[1].toLowerCase().includes(f)).map(u=>`<label style="display:block;margin:2px 0"><input type="checkbox" data-u="${esc(u[0])}"${sel[u[0]]?' checked':''}> ${esc(u[1])}</label>`).join('')||'No users found.';
+        q('.sp-l').querySelectorAll('[data-u]').forEach(c=>c.onchange=()=>{if(c.checked)sel[c.dataset.u]=true;else delete sel[c.dataset.u];q('.sp-n').textContent=Object.keys(sel).length+' selected';});q('.sp-n').textContent=Object.keys(sel).length+' selected';};
+      q('.sp-q').oninput=draw;draw();q('.sp-x').onclick=()=>d.remove();
+      q('.sp-save').onclick=async()=>{const r=d.querySelector('[name=sp]:checked').value==='sel';
+        if(r&&!Object.keys(sel).length&&!confirm('No users selected: nobody except the Admin will be able to do this. Continue?'))return;
+        try{await set(ref(db,'servicePermissions/'+id),{restricted:r,users:r?sel:null,updatedAt:getNowISOString()});d.remove();await render();alert('Permission saved.');}catch(e){alert('Could not save: '+e.message);}};
+    }
+    // ---- enforcement ----
+    const me=()=>[currentLoggedInMemberKey,typeof currentManagerKey!=='undefined'&&currentManagerKey?'mgr:'+currentManagerKey:null,userRole==='director'?'director':null].filter(Boolean);
+    const allowed=id=>{if(userRole==='admin')return true;const p=P[id];return !(p&&p.restricted&&!me().some(i=>p.users&&p.users[i]));};
+    const guardFn=(name,id,msg)=>{const o=window[name];if(typeof o!=='function')return;window[name]=function(...a){if(!allowed(id)){alert(msg||'You are not allowed to do this. Contact the Admin.');return;}return o.apply(this,a);};};
+    guardFn('approveWithdrawal','wd.approve');guardFn('rejectWithdrawal','wd.reject');guardFn('openApprovePeriod','wd.period');guardFn('openAddSavingsModal','sav.add');guardFn('openAddMemberModal','mem.register');
+    let last=0;
+    setInterval(async()=>{
+      $('tabBtnServices').style.display=userRole==='admin'?'':'none';
+      if(userRole==='admin'||(!userRole&&!currentLoggedInMemberKey))return;
+      if(Date.now()-last>20000){last=Date.now();await loadP();}
+      [$('adminTabsContainer'),$('memberTabsContainer'),$('tabBtnMgrDashboard')?.parentElement].filter(Boolean).forEach(b=>b.querySelectorAll('button').forEach(btn=>{const t=btn.textContent.trim().replace(/\s+\d+$/,''),sv=SV.find(x=>x[3].test(t)&&x[0]!=='guarantee');if(sv)btn.classList.toggle('svc-off',!allowed(sv[0]));}));
+      document.querySelectorAll('.lf-t').forEach(btn=>{if(/^Guarantee/.test(btn.textContent))btn.classList.toggle('svc-off',!allowed('guarantee'));});
+      ACT.forEach(a=>{if(!a[3])return;document.querySelectorAll(a[3]).forEach(el=>{if(a[4]&&!el.textContent.includes(a[4]))return;el.classList.toggle('svc-off',!allowed(a[0]));});});
+    },1500);
+    const sw=window.switchTab;window.switchTab=(id,e)=>{sw(id,e);if(id==='servicesTab')render();};
     })();
 </script>
 </body>
