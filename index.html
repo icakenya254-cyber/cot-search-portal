@@ -5720,6 +5720,40 @@
     }
     new MutationObserver(()=>{wait=wait||setTimeout(run,50);}).observe(document.body,{childList:true,subtree:true});run();
     })();
+
+    // ===== PAYBILL DETAILS ON SAVING AND DASHBOARD PAGES (add-on) =====
+    (()=>{
+    document.head.insertAdjacentHTML('beforeend','<style>.pay-info{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center;background:#eaf6ee;border:1px solid #bfe3cb;border-left:6px solid var(--primary-color,#1b4d3e);border-radius:10px;padding:12px 16px;margin:0 0 16px;font-size:.92rem}.pay-info b.t{color:var(--primary-color,#1b4d3e);text-transform:uppercase;letter-spacing:.4px;font-size:.78rem;width:100%}.pay-info span b{font-size:1.05rem;letter-spacing:.5px}.pay-info button{border:1px solid #bfe3cb;background:#fff;border-radius:6px;cursor:pointer;margin-left:6px;padding:1px 8px;font-size:.72rem}</style>');
+    const html='<b class="t">Pay via M-PESA Paybill</b><span>Paybill: <b>400200</b><button type="button" data-c="400200">Copy</button></span><span>Account No: <b>40056034</b><button type="button" data-c="40056034">Copy</button></span><span>Account Name: <b>Initiators of Common Awareness</b></span>';
+    const ids=['dashboardTab','savingsTab','mgrDashboardTab','mgrSavingsTab','directorSavingsTab','memberDashboardTab','memberSavingsTab'];
+    let wait;
+    function run(){
+      wait=0;
+      ids.forEach(id=>{const p=document.getElementById(id);if(!p||(p.firstElementChild&&p.firstElementChild.classList.contains('pay-info')))return;
+        const d=document.createElement('div');d.className='pay-info';d.innerHTML=html;
+        d.onclick=e=>{const c=e.target.dataset&&e.target.dataset.c;if(c&&navigator.clipboard){navigator.clipboard.writeText(c);e.target.textContent='Copied';setTimeout(()=>e.target.textContent='Copy',1200);}};
+        p.prepend(d);});
+    }
+    new MutationObserver(()=>{wait=wait||setTimeout(run,80);}).observe(document.body,{childList:true,subtree:true});run();
+    })();
+
+    // ===== MY PROFILE MOVED INTO THE USER-NAME DROPDOWN (add-on) =====
+    (()=>{
+    const $=id=>document.getElementById(id);
+    document.head.insertAdjacentHTML('beforeend','<style>#memberTabBtnProfile,#tabBtnMgrProfile,#tabBtnDirectorProfile{display:none !important}</style>');
+    const list=$('profileMenuList'),item=document.createElement('button');
+    item.className='profile-item';item.textContent='\u{1F464} My Profile';list.insertBefore(item,list.children[1]);
+    const visible=el=>el&&el.offsetParent!==null;
+    const target=()=>{
+      if(visible($('portalContent')))return $('memberTabBtnProfile');
+      if(visible($('tabBtnMgrProfile').parentElement))return $('tabBtnMgrProfile');
+      if(userRole==='director'&&visible($('adminPanel')))return $('tabBtnDirectorProfile');
+      return null;
+    };
+    item.onclick=()=>{const b=target();closeProfileMenu();if(b)b.click();};
+    const base=window.toggleProfileMenu;
+    window.toggleProfileMenu=function(e){base(e);item.style.display=target()?'':'none';};
+    })();
 </script>
 </body>
 </html>
