@@ -819,8 +819,8 @@
             <h4>Commission summary per Branch Head</h4>
             <div style="overflow-x:auto"><table><thead><tr><th>Branch Head</th><th class="text-right">Registration</th><th class="text-right">Withdrawal / Savings</th><th class="text-right">Total Earned</th><th class="text-right">Transferred</th><th class="text-right">Wallet</th></tr></thead><tbody id="bvCommSummaryBody"></tbody></table></div>
             <h4 style="margin-top:16px">Commission transactions</h4>
-            <input placeholder="Search commission transactions..." oninput="filterTableRows('bvCommLedgerBody',this.value)" style="width:100%;padding:9px;margin-bottom:8px">
-            <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Branch Head</th><th>Type</th><th>Description</th><th class="text-right">Amount</th></tr></thead><tbody id="bvCommLedgerBody"></tbody></table></div>
+            <input placeholder="Search commission transactions..." oninput="filterTableRows('bvCommLedgerBody',this.value)" style="width:100%;padding:9px;margin-bottom:8px"><button class="btn-submit" id="bvDedupe" type="button" style="display:none;width:auto;margin:8px 0" onclick="cleanDuplicateCommissions(event)">Clean duplicate commission entries</button>
+            <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Time</th><th>Membership No</th><th>Transaction Type</th><th>Description</th><th class="text-right">Amount</th></tr></thead><tbody id="bvCommLedgerBody"></tbody></table></div>
           </div>
         </div>
       </div>
@@ -833,7 +833,7 @@
         </div>
         <h4>Commission Requests</h4>
         <p style="font-size:.82rem;color:#666;margin:2px 0 8px;">Commission is requested only for successful transactions. Cancelled or reversed transactions are voided automatically (and taken back if already accepted). The Director must accept requests before the withdrawal period closes so they are included in that period as a commission withdrawal.</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><select id="commReqStatusFilter" onchange="renderCommissionRequests()"><option value="Pending">Pending</option><option value="ALL">All</option><option value="Accepted">Accepted</option><option value="Declined">Declined</option><option value="Void">Void (cancelled / reversed)</option></select><button id="commAcceptAllBtn" class="btn-submit" style="width:auto;margin:0;display:none" onclick="acceptAllCommissionRequests()">Accept All Pending</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button id="commReopenAllBtn" class="btn-submit" style="width:auto;margin:0;background:#c0392b;display:none" onclick="reopenAllCommissions()">Send all accepted commissions back to Director</button><select id="commReqStatusFilter" onchange="renderCommissionRequests()"><option value="Pending">Pending</option><option value="ALL">All</option><option value="Accepted">Accepted</option><option value="Declined">Declined</option><option value="Void">Void (cancelled / reversed)</option></select><button id="commAcceptAllBtn" class="btn-submit" style="width:auto;margin:0;display:none" onclick="acceptAllCommissionRequests()">Accept All Pending</button></div>
         <div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Date</th><th>Type</th><th>Source</th><th class="text-right">Base</th><th class="text-right">Director</th><th class="text-right">Branch Head</th><th class="text-right">Admin</th><th>Status</th><th>Actions</th></tr></thead><tbody id="commissionRequestsBody"><tr><td colspan="9" class="empty-state">Loading...</td></tr></tbody></table></div>
         <h4>Commission Summary per Recipient</h4>
         <div style="overflow-x:auto"><table><thead><tr><th>Recipient</th><th>Username</th><th class="text-right">Registration</th><th class="text-right">Withdrawal / Savings</th><th class="text-right">Total Earned</th><th class="text-right">Transferred</th><th class="text-right">Wallet Balance</th><th>Actions</th></tr></thead><tbody id="commissionSummaryBody"><tr><td colspan="8" class="empty-state">Loading...</td></tr></tbody></table></div>
@@ -842,7 +842,7 @@
           <select id="commissionManagerFilter" onchange="renderCommissionLedger()"><option value="ALL">All Recipients</option></select>
           <input placeholder="Search ledger..." oninput="filterTableRows('commissionLedgerBody',this.value)" style="flex:1;min-width:200px">
         </div>
-        <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Recipient</th><th>Type</th><th>Description</th><th class="text-right">Amount</th></tr></thead><tbody id="commissionLedgerBody"></tbody></table></div>
+        <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Time</th><th>Recipient</th><th>Type</th><th>Description</th><th class="text-right">Amount</th></tr></thead><tbody id="commissionLedgerBody"></tbody></table></div>
       </div>
       <div id="feesCommissionsTab" class="tab-content">
         <style>
@@ -1627,6 +1627,7 @@
 
         mgr.commissionsHistory.push({
           date: getTodayFormatted(),
+          time: new Date().toLocaleTimeString('en-GB'),
           amount: amount,
           type: type,
           description: desc,
@@ -1994,7 +1995,15 @@
       document.getElementById("stkPushForm").reset();
     });
 
+    let savingsSubmitBusy = false;
     document.getElementById("savingsForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (savingsSubmitBusy) return;
+      savingsSubmitBusy = true;
+      const sb = e.target.querySelector('button[type="submit"]'); if (sb) sb.disabled = true;
+      try { await savingsFormHandler(e); } finally { savingsSubmitBusy = false; if (sb) sb.disabled = false; }
+    });
+    const savingsFormHandler = async (e) => {
       e.preventDefault();
       const nationalId = document.getElementById("savingsNationalId").value.trim();
       const amount = parseFloat(document.getElementById("savingsAmount").value);
@@ -2030,7 +2039,16 @@
         balance: m.savingsTotal
       });
 
+      let regPaid = false;
+      if (acct === "Registration" && !m.registrationFeeCharged) {
+        const regFee = Number((organisationSettings && organisationSettings.registrationFee) ?? 100);
+        if (amount < regFee) { alert("The registration deposit must be at least the registration fee of KES " + regFee + "."); return; }
+        m.savingsTotal = Math.round((m.savingsTotal - regFee) * 100) / 100;
+        m.registrationFeeCharged = true; regPaid = true;
+        m.transactions.push({ date: dateTime, desc: "Registration Fee", account: "Registration", note: "Deducted from the first saving", debit: regFee, credit: "-", balance: m.savingsTotal });
+      }
       await set(ref(db, `members/${match.key}`), m);
+      if (regPaid) { try { await window.releaseRegCommission(match.key); } catch (rx) { console.warn("Registration commission release failed", rx); } }
       try {
         await syncOrgSettings();
         const sc = getBranchHeadCommissionSettings().saving;
@@ -2047,7 +2065,7 @@
       closeAddSavingsModal();
       document.getElementById("savingsForm").reset();
       fetchSavingsTabSummary();
-    });
+    };
 
     document.getElementById("loanForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -2671,6 +2689,7 @@
       const registrationTimestamp = Date.now();
 
       const dbKey = nationalId.toLowerCase().replace(/[^a-z0-9]/g, '_');
+      if ((await get(ref(db, `members/${dbKey}`))).exists()) { alert('A member with this National ID is already registered.'); return; }
       await set(ref(db, `members/${dbKey}`), {
         nationalId: nationalId,
         name: name,
@@ -2690,12 +2709,12 @@
       let regCommissionPaid = 0;
       try {
         const newBranchId = (userRole==='manager' ? currentBranchId : (document.getElementById('newMemberBranch')?.value||''));
-        await createCommissionRequest('REG', registrationFeeAmount, {sourceId:String(registrationTimestamp), memberKey:dbKey, branchId:newBranchId, label:`${name} (${nationalId})`});
+        await createCommissionRequest('REG', registrationFeeAmount, {sourceId:dbKey, memberKey:dbKey, branchId:newBranchId, label:`${name} (${nationalId})`});
         regCommissionPaid = registrationFeeAmount;
         await creditExtraCommissions('REGISTRATION', registrationFeeAmount, {memberName:`${name} (${nationalId})`, branchId:newBranchId, managerUsername:userRole==='manager'?currentManagerUsername:'admin'});
       } catch (commErr) { console.warn("Registration commission failed", commErr); }
 
-      alert(`Member ${name} (${nationalId}) registered successfully!` + (newMemNo ? `\nMembership No: ${newMemNo}` : '') + (regCommissionPaid > 0 ? `\nRegistration commission request sent to the Director for acceptance.` : ''));
+      alert(`Member ${name} (${nationalId}) registered successfully!` + (newMemNo ? `\nMembership No: ${newMemNo}` : '') + (regCommissionPaid > 0 ? `\nRegistration commission stays Pending until the member makes a saving deposit under the Registration account.` : ''));
       logAction(`New member registered: ${name} (${nationalId})`,{branchId:userRole==='manager'?currentBranchId:(document.getElementById('newMemberBranch')?.value||''),type:'MEMBER'});
       closeAddMemberModal();
       document.getElementById("addMemberForm").reset();
@@ -3103,14 +3122,14 @@
       const rows=Object.values(mgrs).map(m=>{
         const logs=Array.isArray(m.commissionsHistory)?m.commissionsHistory:Object.values(m.commissionsHistory||{});
         let reg=0,wd=0,out=0;
-        logs.forEach(l=>{const a=Number(l.amount||0);if(a>=0){if(String(l.type||'').startsWith('MEMBER_REGISTRATION'))reg+=a;else wd+=a;}else if(String(l.type||'').startsWith('COMMISSION_REVERSAL'))wd+=a;else out+=Math.abs(a);commissionLedgerCache.push({manager:m.name||m.username,username:m.username,date:l.date,type:l.type,description:l.description,amount:a});});
+        logs.forEach(l=>{const a=Number(l.amount||0);if(a>=0){if(String(l.type||'').startsWith('MEMBER_REGISTRATION'))reg+=a;else wd+=a;}else if(String(l.type||'').startsWith('COMMISSION_REVERSAL'))wd+=a;else out+=Math.abs(a);commissionLedgerCache.push({manager:m.name||m.username,username:m.username,date:l.date,time:l.time||'',type:l.type,description:l.description,amount:a});});
         const bal=Number(m.commissionWallet||0);earned+=reg+wd;paid+=out;wallet+=bal;
         return `<tr><td><strong>${m.name||''}</strong></td><td>${m.username||''}</td><td class="text-right">${commFmt(reg)}</td><td class="text-right">${commFmt(wd)}</td><td class="text-right"><strong>${commFmt(reg+wd)}</strong></td><td class="text-right">${commFmt(out)}</td><td class="text-right" style="color:var(--mpesa-color);font-weight:bold;">${commFmt(bal)}</td><td><button onclick="viewManagerCommissions('${m.username}')" style="padding:4px 8px;font-size:.8rem;cursor:pointer;background:var(--manager-color);color:white;border:none;border-radius:4px;">View Commissions</button></td></tr>`;
       });
       const pools=(await get(ref(db,'staffCommissions'))).val()||{};
       [['director','Director (pool)'],['admin','System Admin']].forEach(([k,label])=>{
         const pc=pools[k]||{},logs=Object.values(pc.history||{});let reg=0,wd=0;
-        logs.forEach(l=>{const a=Number(l.amount||0);if(String(l.type||'').startsWith('MEMBER_REGISTRATION'))reg+=a;else wd+=a;commissionLedgerCache.push({manager:label,username:k,date:l.date,type:l.type,description:l.description,amount:a});});
+        logs.forEach(l=>{const a=Number(l.amount||0);if(String(l.type||'').startsWith('MEMBER_REGISTRATION'))reg+=a;else wd+=a;commissionLedgerCache.push({manager:label,username:k,date:l.date,time:l.time||'',type:l.type,description:l.description,amount:a});});
         const bal=Number(pc.wallet||0);earned+=reg+wd;wallet+=bal;
         rows.push(`<tr><td><strong>${label}</strong></td><td>${k}</td><td class="text-right">${commFmt(reg)}</td><td class="text-right">${commFmt(wd)}</td><td class="text-right"><strong>${commFmt(reg+wd)}</strong></td><td class="text-right">${commFmt(0)}</td><td class="text-right" style="color:var(--mpesa-color);font-weight:bold;">${commFmt(bal)}</td><td></td></tr>`);
       });
@@ -3128,7 +3147,7 @@
     window.renderCommissionLedger=function(){
       const sel=document.getElementById('commissionManagerFilter'),body=document.getElementById('commissionLedgerBody');if(!sel||!body)return;
       const list=commissionLedgerCache.filter(r=>sel.value==='ALL'||r.username===sel.value).sort((a,b)=>parseCommDate(b.date)-parseCommDate(a.date));
-      body.innerHTML=list.length?list.map(r=>`<tr><td>${r.date||''}</td><td>${r.manager}</td><td><span class="badge ${r.amount>=0?'badge-credit':'badge-debit'}">${r.type||''}</span></td><td>${r.description||''}</td><td class="text-right" style="font-weight:bold;">${r.amount>=0?'+':'-'} ${commFmt(Math.abs(r.amount))}</td></tr>`).join(''):`<tr><td colspan="5" class="empty-state">No commission records.</td></tr>`;
+      body.innerHTML=list.length?list.map(r=>`<tr><td>${r.date||''}</td><td>${r.time||'-'}</td><td>${r.manager}</td><td><span class="badge ${r.amount>=0?'badge-credit':'badge-debit'}">${r.type||''}</span></td><td>${r.description||''}</td><td class="text-right" style="font-weight:bold;">${r.amount>=0?'+':'-'} ${commFmt(Math.abs(r.amount))}</td></tr>`).join(''):`<tr><td colspan="6" class="empty-state">No commission records.</td></tr>`;
     };
 
     window.renderWithdrawalPeriodSummary=async function(){
@@ -3533,12 +3552,12 @@
       const rows=branchView.managers.map(m=>{
         const logs=Array.isArray(m.commissionsHistory)?m.commissionsHistory:Object.values(m.commissionsHistory||{});
         let reg=0,wd=0,out=0;
-        logs.forEach(l=>{const a=Number(l.amount||0);if(a>=0){if(String(l.type||'').startsWith('MEMBER_REGISTRATION'))reg+=a;else wd+=a;}else if(String(l.type||'').startsWith('COMMISSION_REVERSAL'))wd+=a;else out+=Math.abs(a);ledger.push({manager:m.name||m.username,date:l.date,type:l.type,description:l.description,amount:a});});
+        logs.forEach(l=>{const a=Number(l.amount||0);if(a>=0){if(String(l.type||'').startsWith('MEMBER_REGISTRATION'))reg+=a;else wd+=a;}else if(String(l.type||'').startsWith('COMMISSION_REVERSAL'))wd+=a;else out+=Math.abs(a);ledger.push({manager:m.name||m.username,date:l.date,time:l.time||'',type:l.type,description:l.description,amount:a});});
         return `<tr><td><strong>${m.name||m.username}</strong></td><td class="text-right">${commFmt(reg)}</td><td class="text-right">${commFmt(wd)}</td><td class="text-right"><strong>${commFmt(reg+wd)}</strong></td><td class="text-right">${commFmt(out)}</td><td class="text-right" style="color:var(--mpesa-color);font-weight:bold;">${commFmt(m.commissionWallet)}</td></tr>`;
       });
       document.getElementById('bvCommSummaryBody').innerHTML=rows.join('')||'<tr><td colspan="6" class="empty-state">No Branch Head assigned.</td></tr>';
       ledger.sort((a,b)=>parseCommDate(b.date)-parseCommDate(a.date));
-      document.getElementById('bvCommLedgerBody').innerHTML=ledger.length?ledger.map(r=>`<tr><td>${r.date||''}</td><td>${r.manager}</td><td><span class="badge ${r.amount>=0?'badge-credit':'badge-debit'}">${r.type||''}</span></td><td>${r.description||''}</td><td class="text-right" style="font-weight:bold;">${r.amount>=0?'+':'-'} ${commFmt(Math.abs(r.amount))}</td></tr>`).join(''):'<tr><td colspan="5" class="empty-state">No commission transactions.</td></tr>';
+      document.getElementById('bvCommLedgerBody').innerHTML=ledger.length?ledger.map(r=>`<tr><td>${r.date||''}</td><td>${r.time||'-'}</td><td class="cm-mn" data-nid="${((r.description||'').match(/\((\d{5,})\)\s*$/)||[])[1]||''}">-</td><td><span class="badge ${r.amount>=0?'badge-credit':'badge-debit'}">${r.type||''}</span></td><td>${r.description||''}</td><td class="text-right" style="font-weight:bold;">${r.amount>=0?'+':'-'} ${commFmt(Math.abs(r.amount))}</td></tr>`).join(''):'<tr><td colspan="6" class="empty-state">No commission transactions.</td></tr>';
     }
     window.openBranchAddManager=function(){pendingManagerBranchId=branchView.id;openAddManagerModal();};
     window.setBranchHead=async function(username){
@@ -3841,7 +3860,7 @@
       const keys = await resolvePoolRecipients(account);
       if (keys.length) await paySplitToSavings(keys, amount, amount < 0 ? 'Commission reversal' : 'Commission earned', desc);
       else await runTransaction(ref(db, `staffCommissions/${account}/wallet`), c => (Number(c) || 0) + amount);
-      await set(ref(db, `staffCommissions/${account}/history/${Date.now()}_${Math.floor(Math.random() * 100000)}`), { date: getTodayFormatted(), amount, type, description: desc, paidToSavings: keys.length > 0 });
+      await set(ref(db, `staffCommissions/${account}/history/${Date.now()}_${Math.floor(Math.random() * 100000)}`), { date: getTodayFormatted(), time: new Date().toLocaleTimeString('en-GB'), amount, type, description: desc, paidToSavings: keys.length > 0 });
     }
     window.saveAdminSavingsAccount = async function () {
       if (userRole !== 'admin' && userRole !== 'director') return;
@@ -3947,12 +3966,15 @@
       await syncOrgSettings();
       const sp = getSplitSettings(), pct = kind === 'REG' ? sp.reg : sp.wd;
       const amt = p => Math.round(base * Number(p)) / 100;
-      const head = await resolveBranchHead(ctx.branchId);
+      let head = await resolveBranchHead(ctx.branchId);
+      try { if (head && ctx.memberKey) { const hm = (await get(ref(db, `managers/${String(head).toLowerCase().replace(/[^a-z0-9]/g, '_')}`))).val(); if (hm && (await memberKeyForStaff(hm)) === ctx.memberKey) head = await resolveBranchHead(''); } } catch (hx) { console.warn('Head routing failed', hx); }
       let adminAmt = amt(pct.admin), headAmt = amt(pct.branchHead);
       if (!head) { adminAmt += headAmt; headAmt = 0; }
-      const id = `${Date.now()}_${Math.floor(Math.random() * 100000)}`;
+      const id = ctx.sourceId ? `${kind}_${String(ctx.sourceId).replace(/[.#$\/\[\]]/g, '_')}` : `${Date.now()}_${Math.floor(Math.random() * 100000)}`;
       const r = { kind, base, sourceId: String(ctx.sourceId || ''), label: ctx.label || '', memberKey: ctx.memberKey || '', branchId: ctx.branchId || '', periodId: ctx.periodId || '', headUsername: head, directorAmount: amt(pct.director), headAmount: headAmt, adminAmount: adminAmt, status: 'Pending', createdAt: getNowISOString() };
-      await set(ref(db, `commissionRequests/${id}`), r);
+      const claimed = await runTransaction(ref(db, `commissionRequests/${id}`), c => c === null ? r : undefined);
+      if (!claimed.committed) return;
+      if (kind === 'REG') return; // stays Pending until the member makes the registration saving deposit
       // Credit immediately: no separate Director acceptance step.
       const win = await getCommissionWindow(r.branchId);
       const tail = r.label ? ` - ${r.label}` : '', what = kind === 'REG' ? 'registration fee' : 'withdrawal transaction fees', type = kind === 'REG' ? 'MEMBER_REGISTRATION' : 'WITHDRAWAL_COMMISSION';
@@ -3989,6 +4011,11 @@
       if (userRole !== 'director') { alert('Only the Director can accept commission requests.'); return false; }
       const rs = await get(ref(db, `commissionRequests/${id}`)); if (!rs.exists()) return false;
       const r = rs.val(); if (r.status !== 'Pending') return false;
+      if (r.kind === 'REG' && !r.reopened) { if (!silent) alert('Registration commission is released when the member makes their registration saving deposit.'); return false; }
+      const claim = await runTransaction(ref(db, `commissionRequests/${id}/status`), st => st === 'Pending' ? 'Processing' : undefined);
+      if (!claim.committed) return false;
+      const paidMark = await runTransaction(ref(db, `commissionPaid/${id}`), c => c === null ? { at: getNowISOString() } : undefined);
+      if (!paidMark.committed) return false;
       if (r.kind === 'WD') {
         const ws = await get(ref(db, `withdrawals/${r.sourceId}`)), w = ws.exists() ? ws.val() : null;
         if (!w || w.status !== 'Approved') { await update(ref(db, `commissionRequests/${id}`), { status: 'Void', voidedAt: getNowISOString() }); return false; }
@@ -3996,13 +4023,42 @@
       const win = await getCommissionWindow(r.branchId);
       /* Commissions now credit immediately, so an open withdrawal period is no longer required to accept an older pending request. */
       const tail = r.label ? ` - ${r.label}` : '', what = r.kind === 'REG' ? 'registration fee' : 'withdrawal transaction fees', type = r.kind === 'REG' ? 'MEMBER_REGISTRATION' : 'WITHDRAWAL_COMMISSION';
+      window.__commAccepted = { by: 'director', requestId: id, at: Date.now() };
       await creditPoolCommission('director', r.directorAmount, type, `Director commission on ${what} (KES ${Number(r.base).toLocaleString()})${tail}`);
       if (r.headAmount > 0 && r.headUsername) await creditManagerCommission(r.headUsername, r.headAmount, type, `Branch Head commission on ${what} (KES ${Number(r.base).toLocaleString()})${tail}`);
       await creditPoolCommission('admin', r.adminAmount, type, `System Admin commission on ${what} (KES ${Number(r.base).toLocaleString()})${tail}`);
+      window.__commAccepted = null;
       await update(ref(db, `commissionRequests/${id}`), { status: 'Accepted', acceptedAt: getNowISOString(), acceptedBy: 'director', periodId: win.periodId, periodName: win.name });
       await notifyCommissionRecipients(r, id, win);
       if (!silent) { alert('Commission accepted. Recipients have been notified.'); loadCommissionRequests(); }
       return true;
+    };
+    window.reopenAllCommissions = async function () {
+      if (userRole !== 'admin' && userRole !== 'director') { alert('Only the Admin or Director can do this.'); return; }
+      const s_ = await get(ref(db, 'commissionRequests'));
+      const accepted = Object.entries(s_.exists() ? s_.val() : {}).filter(([id, r]) => r.status === 'Accepted');
+      if (!accepted.length) { alert('There are no accepted commission requests to send back.'); return; }
+      const t = accepted.reduce((a, [, r]) => ({ d: a.d + Number(r.directorAmount || 0), h: a.h + Number(r.headAmount || 0), m: a.m + Number(r.adminAmount || 0) }), { d: 0, h: 0, m: 0 });
+      if (!confirm(`Send ${accepted.length} accepted commission request(s) back to the Director?\n\nThis takes back KES ${t.d.toLocaleString()} (Director), KES ${t.h.toLocaleString()} (Branch Heads) and KES ${t.m.toLocaleString()} (System Admin), including amounts already moved into member savings. A reversal entry is recorded for each. The Director must then accept each request again.\n\nA member whose savings have already been withdrawn could end with a negative balance. Back up your database first.`)) return;
+      const typed = prompt('Type REVERSE to confirm (capital letters not needed).');
+      const okTyped = typed !== null && String(typed).trim().toUpperCase() === 'REVERSE';
+      if (!okTyped && !(typed === null && confirm('The confirmation box could not collect your answer. Reverse all accepted commissions now?'))) { alert('Cancelled. Nothing was changed.'); return; }
+      let n = 0, skipped = 0;
+      for (const [id, r] of accepted) {
+        const tag = String(r.acceptedAt || '').replace(/[.#$\/\[\]:]/g, '_');
+        const claim = await runTransaction(ref(db, `commissionReopen/${id}_${tag}`), c => c === null ? { at: getNowISOString(), by: userRole } : undefined);
+        if (!claim.committed) { skipped++; continue; }
+        const tail = r.label ? ` - ${r.label}` : '', why = 'Reversed: sent back to the Director for acceptance';
+        await creditPoolCommission('director', -Number(r.directorAmount || 0), 'COMMISSION_REVERSAL', why + tail, true);
+        if (Number(r.headAmount) > 0 && r.headUsername) await creditManagerCommission(r.headUsername, -Number(r.headAmount), 'COMMISSION_REVERSAL', why + tail);
+        await creditPoolCommission('admin', -Number(r.adminAmount || 0), 'COMMISSION_REVERSAL', why + tail, true);
+        await update(ref(db, `commissionRequests/${id}`), { status: 'Pending', reopened: true, reopenedAt: getNowISOString(), reopenedBy: userRole, acceptedAt: null, acceptedBy: null, periodId: null, periodName: null });
+        await remove(ref(db, `commissionPaid/${id}`));
+        n++;
+      }
+      logAction(`${n} accepted commission request(s) were sent back to the Director for acceptance`, { branchId: '__admin', type: 'COMMISSION' });
+      alert(`${n} commission request(s) sent back to the Director as Pending.` + (skipped ? ` ${skipped} were skipped because they were already reversed.` : ''));
+      loadCommissionRequests(); loadAllCommissions();
     };
     window.declineCommissionRequest = async function (id) {
       if (userRole !== 'director') { alert('Only the Director can decline commission requests.'); return; }
@@ -4042,6 +4098,7 @@
       const f = document.getElementById('commReqStatusFilter').value, isDir = userRole === 'director';
       const list = commissionRequestCache.filter(r => f === 'ALL' || r.status === f);
       const all = document.getElementById('commAcceptAllBtn'); if (all) all.style.display = isDir && commissionRequestCache.some(r => r.status === 'Pending') ? '' : 'none';
+      { const rb = document.getElementById('commReopenAllBtn'); if (rb) rb.style.display = ((userRole === 'admin' || userRole === 'director') && commissionRequestCache.some(r => r.status === 'Accepted')) ? '' : 'none'; }
       body.innerHTML = list.length ? list.map(r => `<tr><td>${String(r.createdAt || '').replace('T', ' ').slice(0, 16)}</td><td>${r.kind === 'REG' ? 'Registration' : 'Withdrawal fees'}</td><td>${esc(r.label || '')}</td><td class="text-right">${commFmt(r.base)}</td><td class="text-right">${commFmt(r.directorAmount)}</td><td class="text-right">${commFmt(r.headAmount)}${r.headUsername ? `<br><small>${esc(r.headUsername)}</small>` : ''}</td><td class="text-right">${commFmt(r.adminAmount)}</td><td><span class="badge ${r.status === 'Accepted' ? 'badge-credit' : r.status === 'Pending' ? 'badge-pending' : 'badge-debit'}">${r.status}</span>${r.status === 'Accepted' && r.periodName ? `<br><small>${esc(r.periodName)}</small>` : ''}</td><td>${isDir && r.status === 'Pending' ? `<button onclick="acceptCommissionRequest('${r.id}')">Accept</button> <button class="btn-danger" onclick="declineCommissionRequest('${r.id}')">Decline</button>` : '-'}</td></tr>`).join('') : '<tr><td colspan="9" class="empty-state">No commission requests.</td></tr>';
     };
     async function periodCommissionRows(periodId) {
@@ -5255,7 +5312,7 @@
       amount=r2(Number(amount));if(!amount)return false;
       const snap=await get(ref(db,'members/'+key));if(!snap.exists())return false;
       await runTransaction(ref(db,'commissionBalance/'+key),c=>r2((Number(c)||0)+amount));
-      await set(ref(db,`commissionLedger/${key}/${Date.now()}_${Math.floor(Math.random()*1e5)}`),{date:getTodayFormatted(),createdAt:getNowISOString(),type:amount<0?'Reversal':'Earned',amount,description:note||title});
+      await set(ref(db,`commissionLedger/${key}/${Date.now()}_${Math.floor(Math.random()*1e5)}`),{date:getTodayFormatted(),createdAt:getNowISOString(),type:amount<0?'Reversal':'Earned',amount,description:note||title,...((window.__commAccepted&&Date.now()-window.__commAccepted.at<60000)?{acceptedBy:window.__commAccepted.by,requestId:window.__commAccepted.requestId}:{})});
       return true;
     };
     const panel=document.createElement('div');panel.id='myCommTab';panel.className='tab-content';$('memberLoansTab').after(panel);
@@ -5269,12 +5326,14 @@
       try{const [b,l]=await Promise.all([get(ref(db,'commissionBalance/'+k)),get(ref(db,'commissionLedger/'+k))]);bal=Number(b.val()||0);rows=Object.entries(l.val()||{}).map(([id,r])=>({id,...r}));}
       catch(e){panel.innerHTML='<p>Could not load commissions: '+esc(e.message)+'. Allow read/write on commissionBalance and commissionLedger in your Firebase rules.</p>';return;}
       rows.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+      { const firstAcc=rows.filter(r=>r.acceptedBy==='director').map(r=>String(r.createdAt||'')).sort()[0]; rows=firstAcc?rows.filter(r=>r.acceptedBy==='director'||String(r.createdAt||'')>=firstAcc):[]; }
       const heads=['Date','Type','Description','Amount'];
       panel.innerHTML=`<div class="statement-section"><div class="statement-header"><h2>My Commissions</h2></div>
       <p>Available commission balance: <b>${kes(bal)}</b></p>
+      <p style="font-size:.82rem;color:#666;margin:2px 0 8px;">Only commissions accepted by the Director are listed below.</p>
       <div style="max-width:380px;margin:10px 0"><label>Amount to redeem to savings (KES)</label><input class="cm-a" type="number" min="1" step="any" max="${Math.max(bal,0)}" value="${Math.max(bal,0)||''}" style="width:100%;padding:8px"><button class="btn-submit cm-go" style="margin-top:8px" ${bal>0?'':'disabled'}>Redeem to Savings</button></div>
       <div style="overflow-x:auto"><table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr><tr>${heads.map(()=>'<th><input class="cm-f" placeholder="Filter" style="width:100%;min-width:70px;padding:6px"></th>').join('')}</tr></thead>
-      <tbody>${rows.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.type)}</td><td>${esc(r.description)}</td><td>${kes(r.amount)}</td></tr>`).join('')||'<tr><td colspan="4">No commissions yet.</td></tr>'}</tbody></table></div></div>`;
+      <tbody>${rows.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.type)}</td><td>${esc(r.description)}</td><td>${kes(r.amount)}</td></tr>`).join('')||'<tr><td colspan="4">No commissions accepted by the Director yet.</td></tr>'}</tbody></table></div></div>`;
       const f=[...panel.querySelectorAll('.cm-f')];
       f.forEach(i=>i.oninput=()=>panel.querySelectorAll('tbody tr').forEach(tr=>tr.classList.toggle('wd-off',f.some((x,n)=>!(tr.cells[n]?.textContent||'').toLowerCase().includes(x.value.toLowerCase())))));
       panel.querySelector('.cm-go').onclick=async ev=>{
@@ -5447,6 +5506,8 @@
         if(g&&s){s.innerHTML='';const o=document.createElement('option');o.value=currentBranchId;o.textContent=(currentBranchRecord&&currentBranchRecord.name)||'Your branch';s.appendChild(o);s.disabled=true;g.style.display='';}}
     };
     document.getElementById('addMemberForm').addEventListener('submit',e=>{
+      if(window.__regBusy){e.preventDefault();e.stopImmediatePropagation();return;}
+      window.__regBusy=true;setTimeout(()=>{window.__regBusy=false;},8000);
       if(userRole==='manager'&&!currentBranchId){e.preventDefault();e.stopImmediatePropagation();alert('You are not assigned to a branch, so you cannot register members.');}
     },true);
     })();
@@ -5697,7 +5758,7 @@
     (()=>{
     const $=id=>document.getElementById(id);
     const amt=$('savingsAmount').closest('.form-group');
-    amt.insertAdjacentHTML('beforebegin','<div class="form-group"><label>Select Saving Account</label><select id="savingsAccount" required><option value="General">General Savings</option><option value="Emergency">Emergency Savings</option><option value="Development">Development</option></select></div>');
+    amt.insertAdjacentHTML('beforebegin','<div class="form-group"><label>Select Saving Account</label><select id="savingsAccount" required><option value="General">General Savings</option><option value="Emergency">Emergency Savings</option><option value="Development">Development</option><option value="Registration">Registration</option></select></div>');
     const th=[...document.querySelectorAll('#savingsTab thead th')].find(x=>/Member Name/.test(x.textContent));
     if(th)th.insertAdjacentHTML('afterend','<th>Account</th>');
     const grid=document.querySelector('#savingsTab .stats-grid');
@@ -5716,7 +5777,7 @@
     // ===== ACCOUNT COLUMN ON MEMBER SAVINGS DIRECTORY + REMOVE COLUMN FILTERS (add-on) =====
     (()=>{
     const sel='.wd-f,.pc-f,.iv-f,.ic-q,.cm-f,.lf-f';
-    const acct=d=>/^Savings Deposit \((Emergency|Development)\)/.test(d)?d.match(/\((\w+)\)/)[1]:(/^(Savings Deposit|Savings Interest|Commission redeemed to savings)/.test(d)?'General':'-');
+    const acct=d=>/^Savings Deposit \((Emergency|Development|Registration)\)/.test(d)?d.match(/\((\w+)\)/)[1]:(/^(Savings Deposit|Savings Interest|Commission redeemed to savings)/.test(d)?'General':'-');
     let wait;
     function run(){
       wait=0;
@@ -5870,6 +5931,94 @@
       ACT.forEach(a=>{if(!a[3])return;document.querySelectorAll(a[3]).forEach(el=>{if(a[4]&&!el.textContent.includes(a[4]))return;el.classList.toggle('svc-off',!allowed(a[0]));});});
     },1500);
     const sw=window.switchTab;window.switchTab=(id,e)=>{sw(id,e);if(id==='servicesTab')render();};
+    })();
+
+    // ===== CLEAN DUPLICATE COMMISSION ENTRIES (add-on) =====
+    (()=>{
+    const r2=n=>Math.round(n*100)/100,panel=document.getElementById('commissionsTab');
+    panel.insertAdjacentHTML('afterbegin','<div class="dc-bar" style="display:none;margin-bottom:12px"><button class="btn-submit dc-go" type="button" style="width:auto">Clean duplicate commission entries</button></div>');
+    const bar=panel.querySelector('.dc-bar');setInterval(()=>{bar.style.display=userRole==='admin'?'':'none';},800);
+    const runClean=async e=>{
+      e.target.disabled=true;
+      try{
+        const all=(await get(ref(db,'managers'))).val()||{},found=[];
+        for(const [k,m] of Object.entries(all)){
+          const h=Array.isArray(m.commissionsHistory)?m.commissionsHistory:Object.values(m.commissionsHistory||{}),seen=new Set(),keep=[],dup=[];
+          h.filter(Boolean).forEach(x=>{const key=[x.date,x.amount,x.type,x.description].join('|');if(x.amount>0&&/^(MEMBER_REGISTRATION|WITHDRAWAL_COMMISSION)$/.test(x.type)&&seen.has(key))dup.push(x);else{seen.add(key);keep.push(x);}});
+          if(dup.length)found.push({k,m,keep,dup});
+        }
+        const n=found.reduce((a,f)=>a+f.dup.length,0),amt=r2(found.reduce((a,f)=>a+f.dup.reduce((b,x)=>b+x.amount,0),0));
+        if(!n){alert('No duplicate commission entries found.');return;}
+        if(!confirm(`Found ${n} duplicate entries totalling KES ${amt.toLocaleString()}. Remove them and take the extra amounts back? Back up your database first.`))return;
+        for(const f of found){
+          const mk=await memberKeyForStaff(f.m);let wallet=Number(f.m.commissionWallet||0);
+          for(const x of f.dup){
+            if(x.paidToSavings&&mk){
+              const led=(await get(ref(db,'commissionLedger/'+mk))).val()||{},hit=Object.entries(led).find(([,l])=>l.description===x.description&&Number(l.amount)===Number(x.amount));
+              if(hit){await remove(ref(db,`commissionLedger/${mk}/${hit[0]}`));await runTransaction(ref(db,'commissionBalance/'+mk),c=>r2((Number(c)||0)-x.amount));}
+              else await runTransaction(ref(db,'members/'+mk),mm=>{if(!mm)return mm;mm.savingsTotal=Math.max(0,r2((mm.savingsTotal||0)-x.amount));mm.transactions=Array.isArray(mm.transactions)?mm.transactions:Object.values(mm.transactions||{});mm.transactions.push({date:getTodayFormatted(),desc:'Duplicate commission reversal',debit:x.amount,credit:'-',balance:mm.savingsTotal});return mm;});
+            }else wallet=r2(wallet-x.amount);
+          }
+          await update(ref(db,'managers/'+f.k),{commissionsHistory:f.keep,commissionWallet:wallet});
+        }
+        alert(`${n} duplicate commission entries were removed.`);
+      }catch(x){alert('Cleanup failed: '+x.message);}finally{e.target.disabled=false;}
+    };
+    panel.querySelector('.dc-go').onclick=runClean;window.cleanDuplicateCommissions=runClean;
+    const poolBtn=document.createElement('button');poolBtn.type='button';poolBtn.className='btn-submit';poolBtn.style.cssText='width:auto;margin-left:8px';poolBtn.textContent='Clean duplicate Director / System Admin commission';bar.appendChild(poolBtn);
+    poolBtn.onclick=async()=>{
+      poolBtn.disabled=true;
+      try{
+        const pools=(await get(ref(db,'staffCommissions'))).val()||{},found=[];
+        for(const [acct,pd] of Object.entries(pools)){
+          const seen=new Set();
+          Object.entries(pd.history||{}).sort((a,b)=>a[0].localeCompare(b[0])).forEach(([hk,x])=>{
+            if(x.dupReversed||!(Number(x.amount)>0)||!/^(MEMBER_REGISTRATION|WITHDRAWAL_COMMISSION)$/.test(x.type))return;
+            const key=[x.date,x.amount,x.type,x.description].join('|');
+            if(seen.has(key))found.push({acct,hk,x});else seen.add(key);
+          });
+        }
+        if(!found.length){alert('No duplicate Director / System Admin commission entries found.');return;}
+        const amt=r2(found.reduce((a,f)=>a+Number(f.x.amount),0));
+        if(!confirm(`Found ${found.length} duplicate entries totalling KES ${amt.toLocaleString()}. Take the extra amounts back? Each one is reversed with a visible reversal entry. Back up your database first.`))return;
+        for(const f of found){
+          await creditPoolCommission(f.acct,-Number(f.x.amount),'COMMISSION_REVERSAL','Reversed duplicate: '+f.x.description,true);
+          await update(ref(db,`staffCommissions/${f.acct}/history/${f.hk}`),{dupReversed:true});
+        }
+        alert(`${found.length} duplicate entries were reversed.`);
+      }catch(x){alert('Cleanup failed: '+x.message);}finally{poolBtn.disabled=false;}
+    };
+    })();
+
+    // ===== RELEASE REGISTRATION COMMISSION ON THE REGISTRATION SAVING DEPOSIT (add-on) =====
+    window.releaseRegCommission=async function(memberKey){
+      const all=(await get(ref(db,'commissionRequests'))).val()||{};
+      for(const [id,r] of Object.entries(all)){
+        if(r.kind!=='REG'||r.memberKey!==memberKey||r.status!=='Pending')continue;
+        const mark=await runTransaction(ref(db,`commissionPaid/REG_${memberKey}`),c=>c===null?{at:getNowISOString(),requestId:id}:undefined);
+        if(!mark.committed)continue;
+        const claim=await runTransaction(ref(db,`commissionRequests/${id}/status`),st=>st==='Pending'?'Processing':undefined);
+        if(!claim.committed)continue;
+        const win=await getCommissionWindow(r.branchId),tail=r.label?` - ${r.label}`:'',desc=w=>`${w} commission on registration fee (KES ${Number(r.base).toLocaleString()})${tail}`;
+        await creditPoolCommission('director',r.directorAmount,'MEMBER_REGISTRATION',desc('Director'));
+        if(r.headAmount>0&&r.headUsername)await creditManagerCommission(r.headUsername,r.headAmount,'MEMBER_REGISTRATION',desc('Branch Head'));
+        await creditPoolCommission('admin',r.adminAmount,'MEMBER_REGISTRATION',desc('System Admin'));
+        await update(ref(db,`commissionRequests/${id}`),{status:'Accepted',acceptedAt:getNowISOString(),acceptedBy:'registration deposit',periodId:win.periodId,periodName:win.name});
+        try{await notifyCommissionRecipients(r,id,win);}catch(e){}
+      }
+    };
+
+    // ===== MEMBERSHIP NO ON BRANCH COMMISSION TRANSACTIONS (add-on) =====
+    (()=>{
+    let map={},at=0,wait;
+    async function run(){
+      wait=0;const cells=[...document.querySelectorAll('.cm-mn')].filter(c=>c.textContent==='-'&&c.dataset.nid);
+      const d=document.getElementById('bvDedupe');if(d)d.style.display=userRole==='admin'?'':'none';
+      if(!cells.length)return;
+      if(Date.now()-at>30000){at=Date.now();try{const ms=(await get(ref(db,'members'))).val()||{};map={};Object.values(ms).forEach(m=>{map[String(m.nationalId||'').trim()]=m.membershipNo||'';});}catch(e){}}
+      cells.forEach(c=>{c.textContent=map[c.dataset.nid]||'-';});
+    }
+    new MutationObserver(()=>{wait=wait||setTimeout(run,120);}).observe(document.body,{childList:true,subtree:true});
     })();
 </script>
 </body>
