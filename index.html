@@ -581,6 +581,7 @@
         <button id="tabBtnUsers" class="tab-btn" onclick="switchTab('usersTab', event)">Roles &amp; Users</button>
         <button id="tabBtnTransactions" class="tab-btn" onclick="switchTab('transactionsDirectoryTab', event)">Transactions</button>
         <button id="tabBtnRecycleBin" class="tab-btn" onclick="switchTab('recycleBinTab', event)">Recycle Bin</button>
+        <button id="tabBtnAuditReport" class="tab-btn" onclick="switchTab('auditReportTab', event)">Audit Report</button>
         <button id="tabBtnDirectorProfile" class="tab-btn" onclick="switchTab('directorProfileTab', event)">My Profile</button>
         <button id="tabBtnDirectorSavings" class="tab-btn" onclick="switchTab('directorSavingsTab', event)">My Savings</button>
         <button id="tabBtnDirectorLoans" class="tab-btn" onclick="switchTab('directorLoansTab', event)">My Loans</button>
@@ -833,7 +834,7 @@
         </div>
         <h4>Commission Requests</h4>
         <p style="font-size:.82rem;color:#666;margin:2px 0 8px;">Commission is requested only for successful transactions. Cancelled or reversed transactions are voided automatically (and taken back if already accepted). The Director must accept requests before the withdrawal period closes so they are included in that period as a commission withdrawal.</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button id="commReopenAllBtn" class="btn-submit" style="width:auto;margin:0;background:#c0392b;display:none" onclick="reopenAllCommissions()">Send all accepted commissions back to Director</button><select id="commReqStatusFilter" onchange="renderCommissionRequests()"><option value="Pending">Pending</option><option value="ALL">All</option><option value="Accepted">Accepted</option><option value="Declined">Declined</option><option value="Void">Void (cancelled / reversed)</option></select><button id="commAcceptAllBtn" class="btn-submit" style="width:auto;margin:0;display:none" onclick="acceptAllCommissionRequests()">Accept All Pending</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button id="commRecycleDeclBtn" class="btn-submit" style="width:auto;margin:0;background:#6c757d;display:none" onclick="recycleDeclinedCommissions()">Move declined to Recycle Bin</button><button id="commReopenAllBtn" class="btn-submit" style="width:auto;margin:0;background:#c0392b;display:none" onclick="reopenAllCommissions()">Send all accepted commissions back to Director</button><select id="commReqStatusFilter" onchange="renderCommissionRequests()"><option value="Pending">Pending</option><option value="ALL">All</option><option value="Accepted">Accepted</option><option value="Declined">Declined</option><option value="Void">Void (cancelled / reversed)</option></select><button id="commAcceptAllBtn" class="btn-submit" style="width:auto;margin:0;display:none" onclick="acceptAllCommissionRequests()">Accept All Pending</button></div>
         <div style="overflow-x:auto;margin-bottom:18px"><table><thead><tr><th>Date</th><th>Type</th><th>Source</th><th class="text-right">Base</th><th class="text-right">Director</th><th class="text-right">Branch Head</th><th class="text-right">Admin</th><th>Status</th><th>Actions</th></tr></thead><tbody id="commissionRequestsBody"><tr><td colspan="9" class="empty-state">Loading...</td></tr></tbody></table></div>
         <h4>Commission Summary per Recipient</h4>
         <div style="overflow-x:auto"><table><thead><tr><th>Recipient</th><th>Username</th><th class="text-right">Registration</th><th class="text-right">Withdrawal / Savings</th><th class="text-right">Total Earned</th><th class="text-right">Transferred</th><th class="text-right">Wallet Balance</th><th>Actions</th></tr></thead><tbody id="commissionSummaryBody"><tr><td colspan="8" class="empty-state">Loading...</td></tr></tbody></table></div>
@@ -936,6 +937,24 @@
         <div style="overflow-x:auto"><table><thead><tr><th>Requested</th><th>Branch / Head</th><th>Member</th><th>Activity</th><th class="text-right">Amount</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead><tbody id="cancelReqBody"><tr><td colspan="8" class="empty-state">No requests.</td></tr></tbody></table></div>
       </div>
       <div id="directorStatementsTab" class="tab-content"><h3 style="margin-bottom:12px;">Member / All Members Custom Statements</h3><div class="admin-grid" style="margin-bottom:14px;"><div class="form-group"><label>Member</label><select id="statementMemberSelect"><option value="ALL">All Members</option></select></div><div class="form-group"><label>From Date</label><input type="date" id="statementFromDate"></div><div class="form-group"><label>To Date</label><input type="date" id="statementToDate"></div><button class="btn-submit" onclick="generateCustomStatement()">Generate Statement</button></div><div class="statement-header"><h3 id="customStatementTitle">Statement Preview</h3><div class="btn-action-group"><button onclick="printCustomStatement()">Print</button><button class="btn-submit" style="width:auto;margin:0;" onclick="exportCustomStatementPDF()">Export PDF</button></div></div><div id="customStatementArea"><p class="empty-state">Choose a member or All Members and a date range, then generate.</p></div></div>
+      <div id="auditReportTab" class="tab-content">
+        <div class="statement-header"><h3>Audit Report</h3><small style="color:#666">Admin only</small></div>
+        <div class="admin-tabs">
+          <button class="tab-btn active" id="auBtnBS" onclick="auditSwitch('bs')">Balance Sheet</button>
+          <button class="tab-btn" id="auBtnIS" onclick="auditSwitch('is')">Income Statement</button>
+          <button class="tab-btn" id="auBtnCF" onclick="auditSwitch('cf')">Cash Flow Statement</button>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:12px 0;">
+          <div class="form-group"><label>Period</label><select id="auPreset" onchange="auditPreset()"><option value="month">This month</option><option value="lastmonth">Last month</option><option value="quarter">This quarter</option><option value="year">This year</option><option value="lastyear">Last year</option><option value="all">All time</option><option value="custom">Custom</option></select></div>
+          <div class="form-group"><label>From</label><input type="date" id="auFrom"></div>
+          <div class="form-group"><label>To</label><input type="date" id="auTo"></div>
+          <div class="form-group" id="auCashWrap"><label>Actual cash &amp; bank (optional)</label><input type="number" id="auCash" step="any" placeholder="For reconciliation"></div>
+          <button class="btn-submit" style="width:auto;margin:0" onclick="auditRun()">Generate</button>
+          <button class="btn-submit" style="width:auto;margin:0;background:#1f6b45" onclick="auditExportCSV()">Export (CSV)</button>
+          <button class="btn-submit" style="width:auto;margin:0;background:#6c757d" onclick="auditPrint()">Print / PDF</button>
+        </div>
+        <div id="auditOut"><p class="empty-state">Choose a period and click Generate.</p></div>
+      </div>
       <div id="recycleBinTab" class="tab-content">
         <div class="dir-header"><h3>Recycle Bin</h3><div class="dir-actions"><button class="btn-submit btn-muted" onclick="loadRecycleBin()">Refresh</button><button class="btn-submit" style="background:var(--danger-color)" onclick="emptyRecycleBin()">Empty Recycle Bin</button></div></div>
         <p style="font-size:.85rem;color:#666;margin:0 0 10px;">Anything deleted in the system is kept here. Restore puts it back exactly where it was; Delete Permanently removes it for good.</p>
@@ -1800,6 +1819,7 @@
         alert("Incorrect PIN!");
         return;
       }
+      try { const acc = (await get(ref(db, `memberAccess/${match.key}`))).val(); if (acc && acc.disabled) { alert("Your account has been disabled. Please contact the Admin to have it enabled."); return; } } catch (err) { console.warn('access check', err); }
 
       loginSource = 'member';
       currentLoggedInMemberKey = match.key;
@@ -1900,7 +1920,7 @@
       if (userRole === 'admin' || userRole === 'director') {
         document.getElementById("adminPanel").style.display = "block";document.getElementById("managerPortalContent").style.display = "none";
         const director=userRole==='director';{const ab=document.getElementById("adminAddMemberBtn");if(ab)ab.style.display=director?"":"none";}document.getElementById("panelRoleTitle").innerText=director?"Director Portal":"Admin Control Panel";
-        ["tabBtnLoans","tabBtnSettings","tabBtnUsers","tabBtnRecycleBin","tabBtnFees"].forEach(id=>document.getElementById(id).style.display=director?"none":"");
+        ["tabBtnLoans","tabBtnSettings","tabBtnUsers","tabBtnRecycleBin","tabBtnFees","tabBtnAuditReport"].forEach(id=>document.getElementById(id).style.display=director?"none":"");
         ["tabBtnTransactions","tabBtnCancelReq","tabBtnDirectorProfile","tabBtnDirectorSavings","tabBtnDirectorLoans"].forEach(id=>document.getElementById(id).style.display=director?"":"none");
         document.querySelectorAll("#adminPanel .tab-btn").forEach(b=>b.classList.remove("active"));
         document.querySelectorAll("#adminPanel .tab-content").forEach(c=>c.classList.remove("active"));
@@ -2145,6 +2165,15 @@
 
     async function fetchPendingWithdrawals(){renderWithdrawalPeriodSummary();const snap=await get(child(ref(db),"withdrawals")),data=snap.exists()?snap.val():{},rows=Object.entries(data).map(([id,w])=>({id,...w})).sort((a,b)=>new Date(b.date)-new Date(a.date)),pending=rows.filter(w=>w.status==="Pending"),approved=rows.filter(w=>w.status==="Approved"),rejected=rows.filter(w=>w.status==="Rejected");document.getElementById("withdrawalCount").innerText=rows.length;document.getElementById("withdrawalPendingTotal").innerText=`KES ${pending.reduce((n,w)=>n+Number(w.amount||0),0).toLocaleString()}`;document.getElementById("withdrawalApprovedTotal").innerText=`KES ${approved.reduce((n,w)=>n+Number(w.amount||0),0).toLocaleString()}`;document.getElementById("withdrawalRejectedCount").innerText=rejected.length;document.getElementById("adminWithdrawalsTableBody").innerHTML=rows.length?rows.map(w=>`<tr><td>${String(w.date||"").replace("T"," ")}</td><td>${w.name||"-"}</td><td>${w.nationalId||"-"}</td><td>KES ${Number(w.amount||0).toLocaleString()}</td><td>KES ${Number(w.transactionFee??100).toLocaleString()}</td><td>KES ${Number(w.registrationFee||0).toLocaleString()}</td><td>KES ${Number(w.amountReceived??(Number(w.amount||0)-Number(w.transactionFee??100)-Number(w.registrationFee||0))).toLocaleString()}</td><td><span class="badge ${w.status==="Approved"?"badge-credit":w.status==="Rejected"?"badge-debit":"badge-pending"}">${w.status}</span></td><td>${w.reversalStatus==="Requested"&&userRole==="admin"?`<button class="btn-submit" onclick="acceptWithdrawalReversal('${w.id}')">Accept Reversal</button>`:w.status==="Approved"&&userRole==="director"&&!w.reversalStatus?`<button class="btn-danger" onclick="requestWithdrawalReversal('${w.id}')">Request Reversal</button>`:w.status==="Pending"?`<button onclick="approveWithdrawal('${w.id}','${w.memberKey}',${Number(w.amount)})">Approve</button> <button onclick="rejectWithdrawal('${w.id}')" class="btn-danger">Reject</button>`:(w.reversalStatus?`Reversal: ${w.reversalStatus}`:"-")}</td></tr>`).join(""):`<tr><td colspan="9" class="empty-state">No withdrawal requests.</td></tr>`;}
 
+    async function memberAccessMap() { const s_ = await get(ref(db, 'memberAccess')); return s_.exists() ? s_.val() : {}; }
+    window.toggleMemberAccess = async function (key, name, disable) {
+      if (userRole !== 'admin') { alert('Only the Admin can enable or disable members.'); return; }
+      if (!confirm(disable ? `Disable ${name}?\n\nThey will not be able to open their member portal until you enable them again.` : `Enable ${name}?\n\nThey will be able to log in to their member portal again.`)) return;
+      if (disable) await set(ref(db, `memberAccess/${key}`), { disabled: true, at: getNowISOString(), by: 'admin' });
+      else await remove(ref(db, `memberAccess/${key}`));
+      logAction(`${name}'s member portal access was ${disable ? 'disabled' : 'enabled'} by the Admin`, { branchId: '__admin', type: 'ACCESS' });
+      fetchAllMembers();
+    };
     async function fetchAllMembers() {
       await loadBranchNames();
       const snapshot = await get(child(ref(db), "members"));
@@ -2162,11 +2191,12 @@
       }));
 
       memberList.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      const accMap = await memberAccessMap().catch(() => ({}));
 
       const rows = memberList.map(m => `
         <tr>
           <td><strong>${m.nationalId || '-'}</strong></td>
-          <td>${m.name}</td>
+          <td>${m.name}${(accMap[m.key] && accMap[m.key].disabled) ? ' <span class="badge badge-debit">Disabled</span>' : ''}</td>
           <td><span class="badge badge-credit">${(window.branchNameCache||{})[m.branchId] || 'COT MAIN BRANCH'}</span></td>
           <td class="text-right">KES ${(m.savingsTotal || 0).toLocaleString()}</td>
           <td class="text-right">KES ${(m.loanBalance || 0).toLocaleString()}</td>
@@ -2175,6 +2205,7 @@
               ${userRole === 'admin' ? `<button onclick="openAssignManagerModal('${m.key}', '${m.name.replace(/'/g, "\\'")}')" style="padding:4px 8px; font-size:0.8rem; cursor:pointer; background:var(--manager-color); color:white; border:none; border-radius:4px;">Move to Branch Head</button>` : ''}
               ${(userRole === 'admin' || userRole === 'director') ? `<button onclick="openAdminEditMemberModal('${m.key}')" style="padding:4px 8px; font-size:0.8rem; cursor:pointer;">Edit Details</button>` : ''}
               ${userRole === 'admin' ? `<button onclick="adminResetMemberPin('${m.key}', '${m.name.replace(/'/g, "\\'")}')" class="btn-danger" style="padding:4px 8px; font-size:0.8rem; cursor:pointer; border:none; border-radius:4px;">Reset PIN</button>` : ''}
+              ${userRole === 'admin' ? `<button onclick="toggleMemberAccess('${m.key}', '${m.name.replace(/'/g, "\\'")}', ${(accMap[m.key] && accMap[m.key].disabled) ? 'false' : 'true'})" style="padding:4px 8px; font-size:0.8rem; cursor:pointer; background:${(accMap[m.key] && accMap[m.key].disabled) ? '#1f6b45' : '#6c757d'}; color:white; border:none; border-radius:4px;">${(accMap[m.key] && accMap[m.key].disabled) ? 'Enable' : 'Disable'}</button>` : ''}
               <button onclick="viewMemberHistory('${m.key}')" style="padding:4px 8px; font-size:0.8rem; cursor:pointer;">View History</button>
             </div>
           </td>
@@ -3771,6 +3802,7 @@
     async function refreshBadges(){
       try{
         if(!userRole&&!currentLoggedInMemberKey)return;
+        if(!userRole&&currentLoggedInMemberKey){const acc=(await get(ref(db,`memberAccess/${currentLoggedInMemberKey}`))).val();if(acc&&acc.disabled){alert('Your account has been disabled. Please contact the Admin.');logoutAll();return;}}
         if(userRole)await loadActivityFeed('badge');
         const rs=await get(ref(db,'chatRooms')),rooms=rs.exists()?rs.val():{},seen=getChatSeen(),me=myActor().id;
         const n=Object.entries(rooms).filter(([id,r])=>chatRoomVisible(id,r)&&r.lastAt&&r.lastBy!==me&&String(r.lastAt)>(seen[id]||'')).length;
@@ -3803,6 +3835,167 @@
     };
     setTimeout(updateBell,1500);
 
+    /* ===================== AUDIT REPORT (Admin only) ===================== */
+    let auMode = 'bs', auReport = null;
+    const auK = n => Number(n || 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const auR = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+    const auIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    window.loadAuditReport = function () {
+      if (userRole !== 'admin') { alert('Only the Admin can open the Audit Report.'); return; }
+      if (!document.getElementById('auFrom').value && !document.getElementById('auTo').value) auditPreset();
+      auditSwitch(auMode);
+    };
+    window.auditPreset = function () {
+      const v = document.getElementById('auPreset').value, n = new Date(), y = n.getFullYear(), mo = n.getMonth();
+      let f = '', t = auIso(n);
+      if (v === 'month') f = auIso(new Date(y, mo, 1));
+      else if (v === 'lastmonth') { f = auIso(new Date(y, mo - 1, 1)); t = auIso(new Date(y, mo, 0)); }
+      else if (v === 'quarter') f = auIso(new Date(y, Math.floor(mo / 3) * 3, 1));
+      else if (v === 'year') f = auIso(new Date(y, 0, 1));
+      else if (v === 'lastyear') { f = auIso(new Date(y - 1, 0, 1)); t = auIso(new Date(y - 1, 11, 31)); }
+      else if (v === 'all') f = '';
+      else return;
+      document.getElementById('auFrom').value = f; document.getElementById('auTo').value = t;
+    };
+    window.auditSwitch = function (m) {
+      auMode = m;
+      document.getElementById('auBtnBS').classList.toggle('active', m === 'bs'); document.getElementById('auBtnIS').classList.toggle('active', m === 'is'); document.getElementById('auBtnCF').classList.toggle('active', m === 'cf');
+      document.getElementById('auCashWrap').style.display = m === 'is' ? 'none' : '';
+      auReport = null; document.getElementById('auditOut').innerHTML = '<p class="empty-state">Choose a period and click Generate.</p>';
+    };
+    async function auLoadData() {
+      const names = ['members', 'managers', 'withdrawals', 'loanRequests', 'investments', 'investmentTransactions', 'investmentSettings', 'organisationSettings', 'pettyCash', 'staffCommissions', 'fines'];
+      const out = {};
+      await Promise.all(names.map(async p => { try { out[p] = (await get(ref(db, p))).val() || {}; } catch (e) { out[p] = {}; } }));
+      try { await syncOrgSettings(); } catch (e) { }
+      return out;
+    }
+    function auIncomeItems(D) {
+      const os = D.organisationSettings, items = [];
+      const regFee = m => Number(((typeof scopedSettings === 'function') ? scopedSettings(m.branchId || '') : os).registrationFee ?? 100);
+      Object.values(D.members).forEach(m => { if (m.registrationFeeCharged) items.push({ t: Number(m.createdAt) || 0, a: regFee(m), c: 'Registration fees' }); });
+      Object.values(D.withdrawals).filter(x => x.status === 'Approved').forEach(x => {
+        const t = Date.parse(x.date) || 0, sf = Number(x.serviceFee || 0), wf = Number(x.withdrawalFee ?? (Number(x.transactionFee || 0) - sf));
+        if (sf > 0) items.push({ t, a: sf, c: 'Service fees' }); if (wf > 0) items.push({ t, a: wf, c: 'Withdrawal transaction fees' });
+      });
+      Object.values(D.loanRequests).filter(x => x.disbursed).forEach(x => {
+        const f = Number(x.fee || 0), t = Date.parse(x.disbursed) || 0;
+        if (f > 0) items.push({ t, a: f, c: 'Service fees' });
+        const i = auR(Number(x.charged || 0) - f);
+        if (i > 0) { const lt = Math.max(t, ...Object.values(x.log || {}).map(p => Date.parse(p.date) || 0)); items.push({ t: lt, a: i, c: 'Loan interest' }); }
+      });
+      const mr = Math.min(100, Math.max(0, Number(D.investmentSettings.profitRate || 0))), orr = 100 - mr, txs = Object.values(D.investmentTransactions);
+      Object.entries(D.investments).forEach(([id, x]) => {
+        const ts = txs.filter(y => y.investmentId === id), rec = auR(ts.reduce((n, y) => n + Number(y.amount || 0), 0)), pr = Math.max(0, auR(rec - Number(x.amount || 0)));
+        if (pr <= 0) return;
+        const t = Math.max(Date.parse(x.investmentDate || x.startDate) || 0, ...ts.map(y => Date.parse(y.transactionDate) || 0));
+        items.push({ t, a: auR(pr * orr / 100), c: 'Investment profit (organisation share)' });
+      });
+      return items;
+    }
+    function auCommissionItems(D) {
+      const items = [], add = l => { const a = Number(l.amount || 0), ty = String(l.type || ''), t = parseCommDate(l.date); if (a >= 0) items.push({ t, a, c: ty.startsWith('MEMBER_REGISTRATION') ? 'Commissions - registration' : 'Commissions - withdrawals, savings and other' }); else if (ty.startsWith('COMMISSION_REVERSAL')) items.push({ t, a, c: 'Commissions - withdrawals, savings and other' }); };
+      Object.values(D.managers).forEach(m => (Array.isArray(m.commissionsHistory) ? m.commissionsHistory : Object.values(m.commissionsHistory || {})).forEach(add));
+      Object.values(D.staffCommissions).forEach(pd => Object.values(pd.history || {}).forEach(add));
+      return items;
+    }
+    function auInRange(list, from, to) { return list.filter(x => (!from || x.t >= from) && (!to || x.t <= to)); }
+    function auGroup(list, cats) { return cats.map(c => { const l = list.filter(x => x.c === c); return { label: c, n: l.length, amt: auR(l.reduce((n, x) => n + x.a, 0)) }; }); }
+    function auBalancesAt(D, T) {
+      const cur = (T == null || T >= Date.now());
+      let sav = 0, loan = 0;
+      Object.values(D.members).forEach(m => {
+        if (cur) { sav += Number(m.savingsTotal || 0); loan += Number(m.loanBalance || 0); return; }
+        const tx = Array.isArray(m.transactions) ? m.transactions : Object.values(m.transactions || {}); let s_ = 0, l_ = 0;
+        tx.forEach(t => { const d = parseCommDate(t.date); if (!d || d > T) return; const b = Number(t.balance); if (!Number.isFinite(b)) return; if (/loan/i.test(String(t.desc || ''))) l_ = b; else s_ = b; });
+        sav += s_; loan += l_;
+      });
+      let inv = 0; Object.values(D.investments).forEach(x => { const d = Date.parse(x.investmentDate || x.startDate) || 0, closed = String(x.status || '').toUpperCase() === 'CLOSED' && (Date.parse(x.closedAt) || 0) <= (cur ? Date.now() : T); if ((cur || d <= T) && !closed) inv += Number(x.amount || 0); });
+      let fines = 0; Object.values(D.fines).forEach(f => { if (f.status === 'Voided' || f.distributedPeriodId) return; const d = parseCommDate(f.date); if (cur || !d || d <= T) fines += Number(f.amount || 0); });
+      let comm = 0; Object.values(D.members).forEach(m => comm += Number(m.commissionBalance || 0)); Object.values(D.managers).forEach(m => comm += Number(m.commissionWallet || 0)); Object.values(D.staffCommissions).forEach(p => comm += Number(p.wallet || 0));
+      const inc = auInRange(auIncomeItems(D), 0, cur ? 0 : T).reduce((n, x) => n + x.a, 0), exp = auInRange(auCommissionItems(D), 0, cur ? 0 : T).reduce((n, x) => n + x.a, 0);
+      const liab = auR(sav + fines + comm), equity = auR(inc - exp), cash = auR(liab + equity - loan - inv);
+      return { loans: auR(loan), inv: auR(inv), cash, assets: auR(loan + inv + cash), sav: auR(sav), fines: auR(fines), comm: auR(comm), liab, equity, total: auR(liab + equity) };
+    }
+    function auFlows(D, from, to) {
+      let deposits = 0, withdrawals = 0, loansIssued = 0;
+      Object.values(D.members).forEach(m => {
+        (Array.isArray(m.transactions) ? m.transactions : Object.values(m.transactions || {})).forEach(t => {
+          const d = parseCommDate(t.date); if (!d || (from && d < from) || (to && d > to)) return;
+          const desc = String(t.desc || ''), cr = Number(t.credit === '-' ? 0 : t.credit || 0), db_ = Number(t.debit === '-' ? 0 : t.debit || 0);
+          if (/loan/i.test(desc)) { if (/loan issued/i.test(desc)) loansIssued += db_; return; }
+          if (cr > 0 && !/commission|interest|reversal/i.test(desc)) deposits += cr;
+          if (db_ > 0) withdrawals += db_;
+        });
+      });
+      return { deposits: auR(deposits), withdrawals: auR(withdrawals), loansIssued: auR(loansIssued) };
+    }
+    window.auditRun = async function () {
+      if (userRole !== 'admin') { alert('Only the Admin can run the Audit Report.'); return; }
+      const fv = document.getElementById('auFrom').value, tv = document.getElementById('auTo').value;
+      const from = fv ? Date.parse(fv + 'T00:00:00') : 0, to = tv ? Date.parse(tv + 'T23:59:59.999') : Date.now();
+      if (fv && tv && fv > tv) { alert('The From date must be before the To date.'); return; }
+      document.getElementById('auditOut').innerHTML = '<p>Working...</p>';
+      const D = await auLoadData(), org = organisationSettings.name || 'Circle of Trust (COT)', plabel = `${fv ? fv : 'Start'} to ${tv || auIso(new Date())}`;
+      if (auMode === 'is') {
+        const inc = auGroup(auInRange(auIncomeItems(D), from, to), ['Registration fees', 'Service fees', 'Withdrawal transaction fees', 'Loan interest', 'Investment profit (organisation share)']);
+        const exp = auGroup(auInRange(auCommissionItems(D), from, to), ['Commissions - registration', 'Commissions - withdrawals, savings and other']);
+        const ti = auR(inc.reduce((n, x) => n + x.amt, 0)), te = auR(exp.reduce((n, x) => n + x.amt, 0));
+        const petty = auR(auInRange(Object.values(D.pettyCash).map(p => ({ t: parseCommDate(p.date) || Date.parse(p.createdAt) || 0, a: Number(p.amount || 0), c: 'p' })), from, to).reduce((n, x) => n + x.a, 0));
+        auReport = { title: 'Income Statement', org, period: plabel, head: ['Line item', 'Entries', 'Amount (KES)'], rows: [
+          ['INCOME', '', ''], ...inc.map(x => ['  ' + x.label, x.n, auK(x.amt)]), ['Total income', '', auK(ti)],
+          ['EXPENSES', '', ''], ...exp.map(x => ['  ' + x.label, x.n, auK(x.amt)]), ['Total expenses', '', auK(te)],
+          [ti - te >= 0 ? 'NET SURPLUS' : 'NET DEFICIT', '', auK(auR(ti - te))],
+          ['Memo: petty cash issued (not added above - paid from Director / System Admin commission wallets already counted)', '', auK(petty)]],
+          notes: ['Income follows the same rules as the Income tab. Commissions are the net amounts credited to staff in the period (reversals deducted; transfers of commission to savings are not an expense).', 'Fines are held for members and are not income.'] };
+      } else if (auMode === 'cf') {
+        const closing = auBalancesAt(D, to), opening = auBalancesAt(D, fv ? from - 1 : 0), actual = document.getElementById('auCash').value.trim();
+        const fl = auFlows(D, from, to), d = k => auR(closing[k] - opening[k]);
+        const surplus = d('equity'), fines = d('fines'), comm = d('comm');
+        const opTotal = auR(surplus + fines + comm);
+        const dep = fl.deposits, wdr = -fl.withdrawals, otherSav = auR(d('sav') - dep - wdr);
+        const finTotal = auR(d('sav'));
+        const disb = -fl.loansIssued, loanNet = auR(-d('loans')), loanRep = auR(loanNet - disb), invNet = auR(-d('inv'));
+        const invTotal = auR(loanNet + invNet), net = auR(opTotal + finTotal + invTotal);
+        const rows = [['OPERATING ACTIVITIES', ''], ['  Net surplus for the period (income less commissions)', auK(surplus)], ['  Change in fines held for members', auK(fines)], ['  Change in commissions payable', auK(comm)], ['Net cash from operating activities', auK(opTotal)],
+          ['FINANCING ACTIVITIES (MEMBER FUNDS)', ''], ['  Member savings deposits received', auK(dep)], ['  Member withdrawals and deductions', auK(wdr)], ['  Other savings movements (commission / interest credited, reversals)', auK(otherSav)], ['Net cash from financing activities', auK(finTotal)],
+          ['INVESTING ACTIVITIES', ''], ['  Loans disbursed', auK(disb)], ['  Loan repayments received, net of interest charged', auK(loanRep)], ['  Investments made less returned (at cost)', auK(invNet)], ['Net cash from investing activities', auK(invTotal)],
+          ['NET INCREASE / (DECREASE) IN CASH', auK(net)], ['Cash & bank at start of period (derived)', auK(opening.cash)], ['Cash & bank at end of period (derived)', auK(closing.cash)]];
+        if (actual !== '' && Number.isFinite(Number(actual))) rows.push(['Actual cash & bank entered', auK(Number(actual))], ['Unreconciled difference (actual less derived end cash)', auK(auR(Number(actual) - closing.cash))]);
+        auReport = { title: 'Cash Flow Statement', org, period: plabel, head: ['Line item', 'Amount (KES)'], rows, notes: ['Prepared from the movements in the Balance Sheet, because the system has no cash or bank account records. Start plus net change equals the end figure on the Balance Sheet.', 'Savings deposits and withdrawals come from dated member transactions. Commissions and interest credited to savings are not cash, so they are shown as other movements.', 'Change in commissions payable uses current balances, so it shows zero until balance history is recorded.', 'Enter the actual cash and bank balance above to compare it with the derived figure.'] };
+      } else {
+        const closing = auBalancesAt(D, to), opening = fv ? auBalancesAt(D, from - 1) : null, actual = document.getElementById('auCash').value.trim();
+        const row = (l, k) => [l, auK(closing[k]), opening ? auK(opening[k]) : ''];
+        const head = ['Item', 'As at ' + (tv || auIso(new Date()))]; if (opening) head.push('As at ' + (auIso(new Date(from - 86400000))));
+        const rows = [['ASSETS', '', ''], row('  Loans receivable (outstanding)', 'loans'), row('  Investments (at cost)', 'inv'), row('  Cash & bank (derived - see note)', 'cash'), row('Total assets', 'assets'),
+          ['LIABILITIES', '', ''], row('  Member savings', 'sav'), row('  Fines awaiting distribution', 'fines'), row('  Commissions payable / unredeemed', 'comm'), row('Total liabilities', 'liab'),
+          ['EQUITY', '', ''], row('  Accumulated surplus', 'equity'), row('Total liabilities and equity', 'total')];
+        if (actual !== '' && Number.isFinite(Number(actual))) rows.push(['Actual cash & bank entered', auK(Number(actual)), ''], ['Unreconciled difference (actual less derived cash)', auK(auR(Number(actual) - closing.cash)), '']);
+        auReport = { title: 'Balance Sheet', org, period: 'As at ' + (tv || auIso(new Date())) + (opening ? ' (compared with ' + auIso(new Date(from - 86400000)) + ')' : ''), head: opening ? head : head.slice(0, 2), rows: rows.map(r => opening ? r : r.slice(0, 2)),
+          notes: ['Cash & bank is a derived balancing figure (liabilities + equity - loans - investments). Enter the actual cash and bank balance above to see any difference.', 'Member savings and loans for past dates come from dated member transactions. Commissions payable, fines awaiting distribution and investments use their current records.', 'Accumulated surplus is all income less commissions up to the date. It does not include opening capital or other expenses that are not recorded in the system.'] };
+      }
+      auDraw();
+    };
+    function auDraw() {
+      const r = auReport; if (!r) return;
+      document.getElementById('auditOut').innerHTML = `<h4 style="margin:6px 0">${esc(r.org)} - ${esc(r.title)}</h4><p style="color:#666;margin:2px 0 10px">${esc(r.period)}</p>
+      <div style="overflow-x:auto"><table><thead><tr>${r.head.map((h, i) => `<th${i ? ' class="text-right"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${r.rows.map(row => { const b = /^(INCOME|EXPENSES|ASSETS|LIABILITIES|EQUITY|Total|NET)/.test(row[0]); return `<tr${b ? ' style="font-weight:bold;background:#f2f5f3"' : ''}>${row.map((c, i) => `<td${i ? ' class="text-right"' : ''}>${esc(c).replace(/^ +/, m => '&nbsp;'.repeat(m.length))}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>
+      <ul style="font-size:.82rem;color:#666;margin-top:10px">${r.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`;
+    }
+    window.auditExportCSV = function () {
+      if (!auReport) { alert('Generate the report first.'); return; }
+      const lines = [[auReport.org], [auReport.title], [auReport.period], [], auReport.head, ...auReport.rows.map(r => r.map(c => String(c).trim())), [], ...auReport.notes.map(n => [n])];
+      const csv = lines.map(r => r.map(c => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })); a.download = auReport.title.replace(/ /g, '_') + '_' + auIso(new Date()) + '.csv'; a.click();
+    };
+    window.auditPrint = function () {
+      if (!auReport) { alert('Generate the report first.'); return; }
+      const w = window.open('', '_blank'); if (!w) { alert('Allow pop-ups to print or save as PDF.'); return; }
+      const r = auReport;
+      w.document.write(`<html><head><title>${esc(r.title)}</title><style>body{font-family:Arial;padding:24px;color:#222}h2{color:#1b4d3e;margin:0}table{width:100%;border-collapse:collapse;font-size:13px;margin-top:12px}td,th{border:1px solid #ccc;padding:7px}th{background:#1b4d3e;color:#fff}td:not(:first-child),th:not(:first-child){text-align:right}li{font-size:11px;color:#555}.b{font-weight:bold;background:#f2f5f3}@media print{button{display:none}}</style></head><body><h2>${esc(r.org)}</h2><h3>${esc(r.title)}</h3><p>${esc(r.period)} &middot; Printed ${esc(new Date().toLocaleString())}</p><table><thead><tr>${r.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${r.rows.map(row => `<tr${/^(INCOME|EXPENSES|ASSETS|LIABILITIES|EQUITY|Total|NET)/.test(row[0]) ? ' class="b"' : ''}>${row.map(c => `<td>${esc(c).replace(/^ +/, m => '&nbsp;'.repeat(m.length))}</td>`).join('')}</tr>`).join('')}</tbody></table><ul>${r.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul><button onclick="window.print()">Print / Save as PDF</button></body></html>`);
+      w.document.close();
+    };
+
     window.switchTab = function(tabId, e) {
       document.querySelectorAll('#adminPanel .tab-btn').forEach(b => b.classList.remove('active'));
       document.querySelectorAll('#adminPanel .tab-content').forEach(c => c.classList.remove('active'));
@@ -3827,6 +4020,7 @@
       if (tabId === 'withdrawalsTab') { fetchPendingWithdrawals(); fetchManagerApprovedWithdrawals(); loadOrganisationSettings(); }
       if (tabId === 'transactionsDirectoryTab') loadTransactionsDirectory();
       if (tabId === 'recycleBinTab') loadRecycleBin();
+      if (tabId === 'auditReportTab') loadAuditReport();
       if (['directorProfileTab','directorSavingsTab','directorLoansTab'].includes(tabId)) loadStaffOwnLedger('director');
     };
 
@@ -4060,10 +4254,25 @@
       alert(`${n} commission request(s) sent back to the Director as Pending.` + (skipped ? ` ${skipped} were skipped because they were already reversed.` : ''));
       loadCommissionRequests(); loadAllCommissions();
     };
+    async function declineToRecycle(id) {
+      const sn = await get(ref(db, `commissionRequests/${id}`)); if (!sn.exists()) return;
+      const r = sn.val(), tot = Number(r.directorAmount || 0) + Number(r.headAmount || 0) + Number(r.adminAmount || 0);
+      const restoreData = { ...r, status: 'Pending' }; delete restoreData.declinedAt;
+      await moveToRecycleBin({ type: 'Commission request (declined)', title: `${r.kind === 'REG' ? 'Registration' : 'Withdrawal'} commission - ${r.label || id} (KES ${tot.toLocaleString()})`, restore: { kind: 'path', path: `commissionRequests/${id}`, data: restoreData } });
+      await remove(ref(db, `commissionRequests/${id}`));
+    }
+    window.recycleDeclinedCommissions = async function () {
+      if (userRole !== 'admin' && userRole !== 'director') { alert('Only the Admin or Director can do this.'); return; }
+      const s_ = await get(ref(db, 'commissionRequests')), list = Object.entries(s_.exists() ? s_.val() : {}).filter(([id, r]) => r.status === 'Declined');
+      if (!list.length) { alert('There are no declined commission requests.'); return; }
+      if (!confirm(`Move ${list.length} declined commission request(s) to the Recycle Bin? The Admin can restore them from there.`)) return;
+      for (const [id] of list) await declineToRecycle(id);
+      alert(`${list.length} declined request(s) moved to the Recycle Bin.`); loadCommissionRequests();
+    };
     window.declineCommissionRequest = async function (id) {
       if (userRole !== 'director') { alert('Only the Director can decline commission requests.'); return; }
-      if (!confirm('Decline this commission request?')) return;
-      await update(ref(db, `commissionRequests/${id}`), { status: 'Declined', declinedAt: getNowISOString() });
+      if (!confirm('Decline this commission request? The entry will be moved to the Recycle Bin.')) return;
+      await declineToRecycle(id);
       loadCommissionRequests();
     };
     window.acceptAllCommissionRequests = async function () {
@@ -4099,6 +4308,7 @@
       const list = commissionRequestCache.filter(r => f === 'ALL' || r.status === f);
       const all = document.getElementById('commAcceptAllBtn'); if (all) all.style.display = isDir && commissionRequestCache.some(r => r.status === 'Pending') ? '' : 'none';
       { const rb = document.getElementById('commReopenAllBtn'); if (rb) rb.style.display = ((userRole === 'admin' || userRole === 'director') && commissionRequestCache.some(r => r.status === 'Accepted')) ? '' : 'none'; }
+      { const db_ = document.getElementById('commRecycleDeclBtn'); if (db_) db_.style.display = ((userRole === 'admin' || userRole === 'director') && commissionRequestCache.some(r => r.status === 'Declined')) ? '' : 'none'; }
       body.innerHTML = list.length ? list.map(r => `<tr><td>${String(r.createdAt || '').replace('T', ' ').slice(0, 16)}</td><td>${r.kind === 'REG' ? 'Registration' : 'Withdrawal fees'}</td><td>${esc(r.label || '')}</td><td class="text-right">${commFmt(r.base)}</td><td class="text-right">${commFmt(r.directorAmount)}</td><td class="text-right">${commFmt(r.headAmount)}${r.headUsername ? `<br><small>${esc(r.headUsername)}</small>` : ''}</td><td class="text-right">${commFmt(r.adminAmount)}</td><td><span class="badge ${r.status === 'Accepted' ? 'badge-credit' : r.status === 'Pending' ? 'badge-pending' : 'badge-debit'}">${r.status}</span>${r.status === 'Accepted' && r.periodName ? `<br><small>${esc(r.periodName)}</small>` : ''}</td><td>${isDir && r.status === 'Pending' ? `<button onclick="acceptCommissionRequest('${r.id}')">Accept</button> <button class="btn-danger" onclick="declineCommissionRequest('${r.id}')">Decline</button>` : '-'}</td></tr>`).join('') : '<tr><td colspan="9" class="empty-state">No commission requests.</td></tr>';
     };
     async function periodCommissionRows(periodId) {
@@ -5289,7 +5499,7 @@
 
     // ===== TAB ORDER FOR ALL PORTALS (add-on) =====
     (()=>{
-    const order=[/^Dashboard/i,/^(All Members|Members Directory)/i,/^Branches/i,/^(Saving Transactions)/i,/^Transactions/i,/^(Loans|Branch Loans)$/i,/^Loan Approvals/i,/^(Withdrawal Requests|Branch Withdrawals|Withdrawal Directory)/i,/^Fines/i,/^Commissions/i,/^Income/i,/^Investments/i,/^Rates/i,/^Services/i,/^Petty Cash/i,/^Custom Statements/i,/^Notifications/i,/^Chat/i,/^Roles/i,/^Recycle/i,/^Cancel/i,/^My Profile/i,/^My Savings/i,/^My Loans/i,/^My Withdrawals/i,/^Settings/i];
+    const order=[/^Dashboard/i,/^(All Members|Members Directory)/i,/^Branches/i,/^(Saving Transactions)/i,/^Transactions/i,/^(Loans|Branch Loans)$/i,/^Loan Approvals/i,/^(Withdrawal Requests|Branch Withdrawals|Withdrawal Directory)/i,/^Fines/i,/^Commissions/i,/^Income/i,/^Investments/i,/^Rates/i,/^Services/i,/^Petty Cash/i,/^Custom Statements/i,/^Notifications/i,/^Chat/i,/^Roles/i,/^Recycle/i,/^Audit/i,/^Cancel/i,/^My Profile/i,/^My Savings/i,/^My Loans/i,/^My Withdrawals/i,/^Settings/i];
     const rank=b=>{const t=b.textContent.trim().replace(/\s+/g,' ');const i=order.findIndex(r=>r.test(t));return i<0?order.length-1.5:i;};
     const boxes=()=>['adminTabsContainer','memberTabsContainer'].map(id=>document.getElementById(id)).concat([document.getElementById('tabBtnMgrDashboard')?.parentElement]).filter(Boolean);
     const apply=()=>boxes().forEach(box=>{
