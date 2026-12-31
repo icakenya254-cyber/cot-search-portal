@@ -3246,7 +3246,7 @@
       const badge=document.getElementById('notifBadge');
       if(badge){badge.innerText=unread.length;badge.style.display=unread.length&&mode!=='tab'?'inline-block':'none';}
       const box=document.getElementById('memberNotificationsList');
-      if(box)box.innerHTML=list.length?list.map(notifCardHtml).join(''):'<p class="empty-state">No notifications yet.</p>';
+      if(box)box.innerHTML=list.length?list.map(n=>`<div class="ncard${reads[n.id]?'':' nunread'}">${notifCardHtml(n)}</div>`).join(''):'<p class="empty-state">No notifications yet.</p>';
       if(mode==='tab'&&unread.length)await markNotificationsRead(unread.map(n=>n.id));
       if(mode==='login'&&unread.length){
         alertedNotificationIds=unread.map(n=>n.id);
@@ -3700,7 +3700,7 @@
       if(badge){badge.innerText=unread;badge.style.display=unread&&mode!=='tab'?'inline-block':'none';}
       if(mode==='tab'){
         const box=document.getElementById(p+'ActivityList');
-        if(box)box.innerHTML=list.length?list.slice(0,200).map(x=>`<div style="border:1px solid #cfd8dc;border-left:5px solid var(--manager-color);border-radius:8px;padding:10px 12px;margin-bottom:8px;background:#fff;"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:.78rem;color:#777"><span>${esc(String(x.at||'').replace('T',' ').slice(0,16))}</span><span>${esc(x.by||'')} · ${esc(x.byRole||'')}</span></div><div style="margin-top:4px">${esc(x.text)}</div></div>`).join(''):'<p class="empty-state">No notifications yet.</p>';
+        if(box)box.innerHTML=list.length?list.slice(0,200).map(x=>`<div class="ncard${String(x.at)>seen&&x.by!==myActor().name?' nunread':''}" data-id="${x.id}" style="border:1px solid #cfd8dc;border-left:5px solid var(--manager-color);border-radius:8px;padding:10px 12px;margin-bottom:8px;background:#fff;"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:.78rem;color:#777"><span>${esc(String(x.at||'').replace('T',' ').slice(0,16))}</span><span>${esc(x.by||'')} · ${esc(x.byRole||'')}</span></div><div style="margin-top:4px">${esc(x.text)}</div></div>`).join(''):'<p class="empty-state">No notifications yet.</p>';
         try{localStorage.setItem(key,getNowISOString());}catch(e){}
         if(badge)badge.style.display='none';
       }
@@ -5499,7 +5499,7 @@
 
     // ===== TAB ORDER FOR ALL PORTALS (add-on) =====
     (()=>{
-    const order=[/^Dashboard/i,/^(All Members|Members Directory)/i,/^Branches/i,/^(Saving Transactions)/i,/^Transactions/i,/^(Loans|Branch Loans)$/i,/^Loan Approvals/i,/^(Withdrawal Requests|Branch Withdrawals|Withdrawal Directory)/i,/^Fines/i,/^Commissions/i,/^Income/i,/^Investments/i,/^Rates/i,/^Services/i,/^Petty Cash/i,/^Custom Statements/i,/^Notifications/i,/^Chat/i,/^Roles/i,/^Recycle/i,/^Audit/i,/^Cancel/i,/^My Profile/i,/^My Savings/i,/^My Loans/i,/^My Withdrawals/i,/^Settings/i];
+    const order=[/^(Dashboard)/i,/^((All )?Members)/i,/^(Branches)/i,/^((My )?Sav|^Transactions)/i,/^((Branch |My )?Loan)/i,/^((Branch |My )?Withdrawal)/i,/^(Fines)/i,/^(Income|^(My )?Commissions)/i,/^(Expense)/i,/^(Stock|^Inventory)/i,/^(Invoice)/i,/^(Invest)/i,/^(Custom)/i,/^(Petty)/i,/^(Rates|^Fees)/i,/^(Roles)/i,/^(Audit)/i,/^(Recycle)/i,/^(Notification)/i,/^(Chat)/i,/^(Setting)/i];
     const rank=b=>{const t=b.textContent.trim().replace(/\s+/g,' ');const i=order.findIndex(r=>r.test(t));return i<0?order.length-1.5:i;};
     const boxes=()=>['adminTabsContainer','memberTabsContainer'].map(id=>document.getElementById(id)).concat([document.getElementById('tabBtnMgrDashboard')?.parentElement]).filter(Boolean);
     const apply=()=>boxes().forEach(box=>{
@@ -6251,7 +6251,7 @@
     const stockA=mk('stockTab',$('loanTab')),expP=mk('expensesTab',$('loanTab')),invA=mk('invoicesTab',$('loanTab')),stockM=mk('mgrStockTab',$('mgrBranchLoansTab')),invM=mk('mgrInvoicesTab',$('mgrBranchLoansTab'));
     $('tabBtnLoans').insertAdjacentHTML('afterend','<button id="tabBtnStock" class="tab-btn" style="display:none" onclick="switchTab(\'stockTab\', event)">Stock Inventory</button><button id="tabBtnExpenses" class="tab-btn" style="display:none" onclick="switchTab(\'expensesTab\', event)">Expenses</button><button id="tabBtnInvoices" class="tab-btn" style="display:none" onclick="switchTab(\'invoicesTab\', event)">Invoices</button>');
     $('tabBtnMgrBranchLoans').insertAdjacentHTML('afterend','<button id="tabBtnMgrStock" class="tab-btn mgr-tab" style="display:none" onclick="switchManagerTab(\'mgrStockTab\', event)">Stock Inventory</button><button id="tabBtnMgrInvoices" class="tab-btn mgr-tab" style="display:none" onclick="switchManagerTab(\'mgrInvoicesTab\', event)">Invoices</button>');
-    setInterval(()=>{['tabBtnStock','tabBtnExpenses','tabBtnInvoices'].forEach(i=>$(i).style.display=isAD()?'':'none');['tabBtnMgrStock','tabBtnMgrInvoices'].forEach(i=>$(i).style.display=isHead()?'':'none');
+    setInterval(()=>{['tabBtnStock','tabBtnExpenses','tabBtnInvoices'].forEach(i=>$(i).style.display=isAD()?'':'none');['tabBtnMgrStock'].forEach(i=>$(i).style.display=isHead()?'':'none');$('tabBtnMgrInvoices').style.display='none';
       const lc=$('adLoanClean');if(lc)lc.style.display=userRole==='admin'?'':'none';const cc=$('adCommClean');if(cc)cc.style.display=userRole==='admin'?'':'none';},500);
 
     // ---------- 1. Passbook charge (Fees & Rates, admin) ----------
@@ -6275,14 +6275,13 @@
       const indents=Object.values(ind.val()||{}).filter(mine).sort((a,b)=>String(b.raisedAt).localeCompare(String(a.raisedAt)));
       const issues=Object.values(iss.val()||{}).filter(mine).sort((a,b)=>String(b.issuedAt).localeCompare(String(a.issuedAt)));
       const B=bal.val()||{},own=Number((B[SK(currentBranchId)]||{}).passbook||0);
-      const sum=host==='manager'?`<div class="stats-grid"><div class="stat-card accent"><h3>Passbooks in Stock</h3><p>${own}</p></div><div class="stat-card"><h3>Passbooks Issued</h3><p>${issues.length}</p></div><div class="stat-card manager"><h3>Indents Pending</h3><p>${indents.filter(i=>i.status==='Pending').length}</p></div></div>`:`<h4>Passbook Stock per Branch</h4>${table(['Branch','Passbooks in Stock'],Object.entries(B).map(([k,v])=>`<tr><td>${esc(bm[k]||k)}</td><td>${Number((v||{}).passbook||0)}</td></tr>`).join(''),'No stock yet.')}`;
+      const sum='';
       const irows=indents.map(i=>`<tr><td>${esc(i.id)}</td><td>${dmy(String(i.raisedAt).slice(0,10))}</td><td>${esc(bname(bm,i.branchId))}</td><td>${esc(i.item)}</td><td>${i.qty}</td><td>${esc(i.note||'')}</td><td>${badge(i.status)}${i.decisionNote?`<br><small>${esc(i.decisionNote)}</small>`:''}${i.status==='Pending'&&userRole==='director'?`<div class="ad-act"><button data-a="ok" data-id="${esc(i.id)}">Approve</button><button class="rej" data-a="no" data-id="${esc(i.id)}">Reject</button></div>`:''}</td></tr>`).join('');
       const prows=issues.map(i=>`<tr><td>${esc(i.id)}</td><td>${dmy(String(i.issuedAt).slice(0,10))}</td><td>${esc(i.memberName)} (${esc(i.nationalId||'')})</td><td>${esc(i.passbookNo)}</td><td>${esc(bname(bm,i.branchId))}</td><td>${kes(i.charge)}</td><td>${esc(i.issuedBy)}</td></tr>`).join('');
-      el.innerHTML=`<div class="dir-header"><h3>Stock Inventory</h3><div class="dir-actions"><button class="btn-submit btn-muted" data-a="refresh">Refresh</button>${host==='manager'?'<button class="btn-submit" data-a="indent">+ Material Indent</button><button class="btn-submit" data-a="issue">+ New Passbook Issue</button>':''}</div></div>${sum}
-        <div data-form="indent" hidden class="pf-wrap" data-title="MATERIAL INDENT"><div class="form-group"><label>Item</label><select class="si-item"><option>Passbook</option><option value="other">Other material</option></select></div><div class="form-group si-oth" hidden><label>Item name</label><input class="si-name"></div><div class="form-group"><label>Quantity</label><input class="si-qty" type="number" min="1" step="1"></div><div class="form-group"><label>Note</label><input class="si-note" placeholder="Reason / details"></div><button class="btn-submit" data-a="saveIndent">Submit for Director Approval</button></div>
+      el.innerHTML=`<div class="dir-header"><h3>Stock Inventory</h3><div class="dir-actions"><button class="btn-submit btn-muted" data-a="refresh">Refresh</button><button class="btn-submit" data-a="indent">+ Add New</button></div></div>${sum}
+        <div data-form="indent" hidden class="pf-wrap" data-title="ITEM REQUISITION"><div class="form-group"><label>Item</label><select class="si-item"><option>Passbook</option><option value="other">Other material</option></select></div><div class="form-group si-oth" hidden><label>Item name</label><input class="si-name"></div><div class="form-group"><label>Quantity</label><input class="si-qty" type="number" min="1" step="1"></div><div class="form-group"><label>Reason</label><input class="si-note" placeholder="Reason / details"></div><button class="btn-submit" data-a="saveIndent">Submit for Director Approval</button></div>
         <div data-form="issue" hidden class="pf-wrap" data-title="NEW PASSBOOK ISSUE"><p>Passbooks in stock: <b>${own}</b></p><div class="form-group"><label>Search member (name / ID)</label><input class="pi-q" placeholder="Type name or ID"></div><div class="pi-list"></div><div class="form-group"><label>Passbook number</label><input class="pi-no" placeholder="e.g. PB-0001"></div><button class="btn-submit" data-a="saveIssue">Save Passbook Issue</button></div>
-        <h4 style="margin-top:16px">Material Indents</h4>${table(['Indent No','Date','Branch','Item','Qty','Note','Status'],irows,'No material indents yet.')}
-        <h4 style="margin-top:16px">Passbooks Issued</h4>${table(['Issue No','Date','Member','Passbook No','Branch','Charge','Issued By'],prows,'No passbooks issued yet.')}`;
+        <h4 style="margin-top:16px">Material Indents</h4>${table(['Indent No','Date','Branch','Item','Qty','Reason','Status / Action'],irows,'No material indents yet.')}`;
       filt(el);
       el.querySelector('.si-item')&&(el.querySelector('.si-item').onchange=e=>el.querySelector('.si-oth').hidden=e.target.value!=='other');
       let members=null,pick='';
@@ -6293,7 +6292,7 @@
       el.onclick=safe(async e=>{const b=e.target.closest('button[data-a]');if(!b)return;const a=b.dataset.a;
         if(a==='refresh')return stockHost(host);
         if(a==='indent'||a==='issue'){el.querySelectorAll('[data-form]').forEach(f=>f.hidden=f.dataset.form!==a);return;}
-        if(a==='saveIndent'){const it=el.querySelector('.si-item').value,item=it==='other'?el.querySelector('.si-name').value.trim():'Passbook',qty=Math.floor(Number(el.querySelector('.si-qty').value));
+        if(a==='saveIndent'){const it=el.querySelector('.si-item').value,item=it==='other'?el.querySelector('.si-name').value.trim():it,qty=Math.floor(Number(el.querySelector('.si-qty').value));
           if(!item||!(qty>0)){alert('Enter the item and a quantity above zero.');return;}
           const id=await window.__nextId('MI','mi');await set(ref(db,'stockIndents/'+id),{id,item,qty,note:el.querySelector('.si-note').value.trim(),branchId:currentBranchId||'',status:'Pending',raisedBy:actor(),raisedAt:getNowISOString()});
           logAction(`Material indent ${id} raised: ${qty} x ${item}`,{branchId:currentBranchId||'',type:'STOCK'});return stockHost(host);}
@@ -6310,8 +6309,10 @@
           logAction(`Passbook ${no} issued to ${m.name||mk_}`,{branchId:currentBranchId||'',memberKey:mk_,type:'STOCK'});alert('Passbook issued. The charge will be deducted from the member\'s next withdrawal.');return stockHost(host);}
         if(a==='ok'||a==='no'){if(userRole!=='director'){alert('Only the Director can approve material indents.');return;}
           const id=b.dataset.id,note=a==='no'?prompt('Reason for rejection (optional)'):'';if(note===null)return;
+          if(a==='ok'){const w=(await get(ref(db,'stockIndents/'+id))).val()||{},have=Number(((await get(ref(db,'stockItems/'+String(w.item).toLowerCase().replace(/[^a-z0-9]+/g,'_')))).val()||{}).qty||0);if(have<Number(w.qty)){alert(`Cannot issue: ${w.item} has ${have} in stock, ${w.qty} requested. Purchase or restock it first.`);return;}}
           let rec=null;const r=await runTransaction(ref(db,'stockIndents/'+id),c=>{if(c===null)return c;if(c.status!=='Pending')return;rec={...c};return {...c,status:a==='ok'?'Approved':'Rejected',decidedBy:'director',decidedAt:getNowISOString(),decisionNote:note||''};});
           if(!r.committed||!rec){alert('This indent was already processed.');return stockHost(host);}
+          if(a==='ok'&&rec){const k=String(rec.item).toLowerCase().replace(/[^a-z0-9]+/g,'_');let short=false;await runTransaction(ref(db,'stockItems/'+k),c=>{if(!c)return c;short=Number(c.qty)<Number(rec.qty);return {...c,qty:Math.max(0,Number(c.qty)-Number(rec.qty))};});if(short)alert('Warning: issued more than the recorded stock. Stock set to 0.');}
           if(a==='ok'&&rec.item==='Passbook')await runTransaction(ref(db,`stockBalance/${SK(rec.branchId)}/passbook`),c=>(Number(c)||0)+Number(rec.qty));
           logAction(`Material indent ${id} ${a==='ok'?'approved':'rejected'} by the Director`,{branchId:rec.branchId||'',type:'STOCK'});return stockHost(host);}
       });
@@ -6380,8 +6381,8 @@
         if(a==='back')return invHost(host);if(a==='addrow'){add();return;}if(a==='delrow'){if($('ivRows').rows.length>1){b.closest('tr').remove();calc();}return;}
         if(a==='save'){const items=[...$('ivRows').querySelectorAll('tr')].map(tr=>({desc:tr.querySelector('.iv-d').value.trim(),qty:+tr.querySelector('.iv-q').value||0,price:+tr.querySelector('.iv-p').value||0})).filter(x=>x.desc&&x.qty>0);
           const t=calc();if(!$('ivName').value.trim()||!items.length||!(t.t>0)){alert('Enter who the invoice is billed to and at least one item with an amount.');return;}
-          b.disabled=true;const id=await window.__nextId('INV','inv');
-          await set(ref(db,'invoices/'+id),{id,date:$('ivDate').value,due:$('ivDue').value,billTo:{name:$('ivName').value.trim(),phone:$('ivPhone').value.trim(),address:$('ivAddr').value.trim()},items,subtotal:t.s,discount:t.d,total:t.t,notes:$('ivNotes').value.trim(),branchId:userRole==='manager'?(currentBranchId||''):'',status:'Pending Director Approval',createdBy:actor(),createdAt:getNowISOString()});
+          b.disabled=true;const id=$('ivRows').dataset.inv||await window.__nextId('INV','inv');
+          await set(ref(db,'invoices/'+id),{id,indentNo:$('ivRows').dataset.indent||'',date:$('ivDate').value,due:$('ivDue').value,billTo:{name:$('ivName').value.trim(),phone:$('ivPhone').value.trim(),address:$('ivAddr').value.trim()},items,subtotal:t.s,discount:t.d,total:t.t,notes:$('ivNotes').value.trim(),branchId:userRole==='manager'?(currentBranchId||''):'',status:'Pending Director Approval',createdBy:actor(),createdAt:getNowISOString()});
           logAction(`Invoice ${id} saved for Director approval (${kes(t.t)})`,{branchId:userRole==='manager'?(currentBranchId||''):'',type:'INVOICE'});alert(`Invoice ${id} saved. It is waiting for Director approval.`);return invHost(host);}
       });
     };
@@ -6413,6 +6414,117 @@
     const swm=window.switchManagerTab;window.switchManagerTab=(id,e)=>{swm(id,e);
       if(id==='mgrStockTab')stockHost('manager').catch(x=>stockM.innerHTML='<p>Could not load stock: '+esc(x.message)+'</p>');
       if(id==='mgrInvoicesTab')invHost('manager').catch(x=>invM.innerHTML='<p>Could not load invoices: '+esc(x.message)+'</p>');};
+    })();
+
+    // ===== UPDATE: icons, hidden tabs, search, numbering, notification filter, admin delete =====
+    (()=>{
+    const $=id=>document.getElementById(id),adm=()=>userRole==='admin';
+    const icons=[[/dashboard/i,'📊'],[/member/i,'👥'],[/branches/i,'🏢'],[/branch head/i,'👤'],[/sav|^transactions/i,'💰'],[/loan/i,'🏦'],[/withdraw/i,'💸'],[/fine/i,'⚠️'],[/income|commission/i,'📈'],[/expense/i,'🧾'],[/stock|inventory/i,'📦'],[/invoice/i,'📄'],[/invest/i,'🌱'],[/statement/i,'📑'],[/petty/i,'👛'],[/rates|fees/i,'🏷️'],[/role/i,'🔑'],[/audit/i,'🔍'],[/recycle/i,'♻️'],[/notification/i,'🔔'],[/chat/i,'💬'],[/setting/i,'⚙️'],[/profile/i,'🪪'],[/cancel/i,'✖️'],[/./,'📁']];
+    document.head.insertAdjacentHTML('beforeend','<style>.tab-btn[data-ico]::before{content:attr(data-ico);margin-right:8px}.u-hide{display:none!important}.u-find{width:100%;max-width:360px;padding:8px;margin:0 0 10px;box-sizing:border-box}.tab-content tbody{counter-reset:sn}.tab-content tbody tr>td:first-child:not([colspan])::before{counter-increment:sn;content:counter(sn) ". ";color:#777}</style>');
+    const find=(box,q)=>box.querySelectorAll('tbody tr,.ncard').forEach(r=>r.classList.toggle('u-hide',!!q&&!r.textContent.toLowerCase().includes(q)));
+    const tick=()=>{
+      document.querySelectorAll('.tab-btn').forEach(b=>{if(!b.dataset.ico&&!/^\W*\p{Extended_Pictographic}/u.test(b.textContent))b.dataset.ico=icons.find(x=>x[0].test(b.textContent.trim()))[1];});
+      const staffHead=userRole==='director'||(userRole==='manager'&&isBranchHead);
+      ['tabBtnDirectorSavings','tabBtnDirectorLoans','tabBtnMgrSavings','tabBtnMgrLoans'].forEach(id=>$(id)?.classList.toggle('u-hide',staffHead));
+      document.querySelectorAll('.tab-content').forEach(t=>{
+        let f=t.querySelector(':scope>.u-find');
+        if(!f){f=document.createElement('input');f.type='search';f.className='u-find';f.placeholder='🔎 Search this page';f.oninput=()=>find(t,f.value.trim().toLowerCase());t.prepend(f);}
+        else if(f.value)find(t,f.value.trim().toLowerCase());
+      });
+      ['admActivityList','mgrActivityList','memberNotificationsList'].forEach(id=>{const box=$(id);if(!box)return;
+        let sel=$(id+'F');
+        if(!sel){box.insertAdjacentHTML('beforebegin',`<select id="${id}F" style="margin:0 0 10px;padding:6px"><option value="all">All</option><option value="read">Read</option><option value="unread">Unread</option></select>`);sel=$(id+'F');sel.onchange=tick;}
+        box.querySelectorAll('.ncard').forEach(c=>{const un=c.classList.contains('nunread');c.style.display=sel.value==='all'||(sel.value==='unread')===un?'':'none';
+          if(adm()&&c.dataset.id&&!c.querySelector('.u-del'))c.insertAdjacentHTML('beforeend','<button class="u-del" style="margin-top:6px">🗑️ Delete</button>');});
+      });
+      const cm=$('admChatMsgs');
+      if(cm&&!$('uDelChat'))cm.insertAdjacentHTML('beforebegin','<button id="uDelChat" style="margin:0 0 8px">🗑️ Delete this chat</button>');
+      $('uDelChat')?.classList.toggle('u-hide',!adm());
+      const cr=$('cancelRequestsTab');
+      if(cr&&!$('uDelMat'))cr.insertAdjacentHTML('afterbegin',"<button id=\"uDelMat\" style=\"margin:0 0 10px\">🗑️ Delete Matthew's pending requests</button>");
+      $('uDelMat')?.classList.toggle('u-hide',!adm());
+    };
+    document.addEventListener('click',async e=>{
+      if(!adm())return;
+      try{
+        const d=e.target.closest('.u-del');
+        if(d&&confirm('Delete this notification?')){const c=d.closest('.ncard');await set(ref(db,'activityLog/'+c.dataset.id),null);c.remove();}
+        if(e.target.id==='uDelChat'&&chatState.room&&confirm('Delete all messages in this chat?')){await set(ref(db,'chats/'+chatState.room),null);await update(ref(db,'chatRooms/'+chatState.room),{lastText:'',lastBy:''});await loadChatMessages(true);}
+        if(e.target.id==='uDelMat'){
+          const all=(await get(ref(db,'cancellationRequests'))).val()||{};
+          const hit=Object.entries(all).filter(([,r])=>/pending/i.test(r.status||'pending')&&/matthew/i.test(JSON.stringify(r)));
+          if(!hit.length){alert('No pending requests mentioning Matthew.');return;}
+          if(confirm(`Permanently delete ${hit.length} pending request(s) mentioning Matthew?`)){for(const [k] of hit)await set(ref(db,'cancellationRequests/'+k),null);alert('Deleted.');updateCancelBadge();}
+        }
+      }catch(err){alert('Could not delete: '+err.message);}
+    });
+    setInterval(tick,1000);
+    })();
+
+    // ===== UPDATE: stock tabs and invoice from indent =====
+    (()=>{
+    const $=id=>document.getElementById(id),x=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+    const boss=()=>userRole==='admin'||userRole==='director';
+    let view='issue';
+    async function drawStock(pan){
+      const items=Object.entries((await get(ref(db,'stockItems'))).val()||{});
+      pan.innerHTML=`<button class="btn-submit" style="width:auto" data-s="open">+ Add New Item</button><div class="sf pf-wrap" data-title="PURCHASE INVOICE" hidden><p>Invoice No. <input value="Assigned on save" readonly> Invoice date <input class="sd" type="date" value="${getNowISOString().slice(0,10)}"></p><p>Supplier <input class="su"></p><table><thead><tr><th>Description</th><th>Qty</th><th>Unit Price</th><th>Amount</th></tr></thead><tbody><tr><td><input class="sn" placeholder="Item name"></td><td><input class="sq" type="number" min="1" step="1"></td><td><input class="sp" type="number" min="0" step="any"></td><td class="sa">0.00</td></tr></tbody></table><button class="btn-submit" data-s="buy">Save invoice and add to stock</button></div><table><thead><tr><th>Item</th><th>Available</th><th>Last purchase</th><th>Action</th></tr></thead><tbody>${items.map(([k,i])=>`<tr><td>${x(i.name)}</td><td>${x(i.qty)}</td><td>${x(String(i.lastPurchase||'').replace('T',' ').slice(0,16))}</td><td><button data-s="re" data-k="${x(k)}">Restock</button></td></tr>`).join('')||'<tr><td colspan="4">No items yet.</td></tr>'}</tbody></table>`;
+      pan.oninput=()=>{const q=pan.querySelector('.sq'),pr=pan.querySelector('.sp');pan.querySelector('.sa').textContent=(Math.round((+q.value||0)*(+pr.value||0)*100)/100).toFixed(2);};
+      pan.onclick=async e=>{const b=e.target.closest('[data-s]');if(!b||!boss())return;
+        if(b.dataset.s==='open'){const f=pan.querySelector('.sf');f.hidden=!f.hidden;return;}
+        let k=b.dataset.k,name,qty;
+        if(b.dataset.s==='buy'){name=pan.querySelector('.sn').value.trim();qty=Math.floor(+pan.querySelector('.sq').value);k=name.toLowerCase().replace(/[^a-z0-9]+/g,'_');}
+        else{const v=prompt('Quantity bought');if(v===null)return;qty=Math.floor(+v);}
+        if(!k||!(qty>0)){alert('Enter the item and a quantity above zero.');return;}
+        try{let inv=null;
+        if(b.dataset.s==='buy'){const sup=pan.querySelector('.su').value.trim(),date=pan.querySelector('.sd').value,price=+pan.querySelector('.sp').value,total=Math.round(qty*price*100)/100;
+          if(!sup||!date||!(price>0)){alert('Enter the supplier, invoice date and unit price.');return;}
+          b.disabled=true;const id=await window.__nextId('INV','inv');
+          inv={id,type:'purchase',date,due:date,billTo:{name:'Supplier: '+sup,phone:'',address:''},items:[{desc:name,qty,price}],subtotal:total,discount:0,total,notes:'Stock purchase',branchId:'',status:'Pending Director Approval',createdBy:userRole,createdAt:getNowISOString()};
+          await set(ref(db,'invoices/'+id),inv);}
+        await runTransaction(ref(db,'stockItems/'+k),c=>({name:(c&&c.name)||name||k,qty:Number((c&&c.qty)||0)+qty,lastPurchase:getNowISOString()}));if(inv)alert(`Invoice ${inv.id} saved. ${name} added to stock.`);await drawStock(pan);}catch(err){alert('Could not save: '+err.message);}
+      };
+    }
+    function stockTabs(){
+      const t=$('stockTab');if(!t||!boss()||!t.querySelector('.dir-header'))return;
+      let bar=t.querySelector(':scope>.st-bar');
+      if(!bar){bar=document.createElement('div');bar.className='st-bar';bar.style.marginBottom='10px';bar.innerHTML='<button class="tab-btn" data-v="update">Stock Update</button> <button class="tab-btn" data-v="issue">Stock Issuing</button>';
+        const pan=document.createElement('div');pan.className='st-pan';t.querySelector('.dir-header').after(bar,pan);
+        bar.onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;view=b.dataset.v;stockTabs();if(view==='update')drawStock(pan);};
+        if(view==='update')drawStock(pan);}
+      const up=view==='update';
+      [...t.children].forEach(c=>{if(c===bar||c.matches('.dir-header,.u-find'))return;c.classList.toggle('u-hide',c.classList.contains('st-pan')?!up:up);});
+      bar.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('active',b.dataset.v===view));
+    }
+    function invoiceForm(){
+      const rows=$('ivRows');if(!rows||!boss())return;
+      const form=rows.closest('.pf-wrap');if(!form||form.dataset.ind)return;form.dataset.ind=1;
+      const top=document.createElement('div');top.innerHTML=`<p>Indent No. <input class="in-no" placeholder="Indent number"> Invoice date <input class="in-dt" type="date" value="${$('ivDate').value}"> <button class="btn-submit" style="width:auto">Search</button></p>`;
+      form.before(top);form.classList.add('u-hide');
+      top.querySelector('button').onclick=async()=>{try{
+        const no=top.querySelector('.in-no').value.trim().toUpperCase(),dt=top.querySelector('.in-dt').value;
+        form.classList.add('u-hide');
+        if(!no||!dt){alert('Enter the indent number and invoice date.');return;}
+        const ind=(await get(ref(db,'stockIndents/'+no.replace(/[.#$\[\]\/]/g,'')))).val();
+        if(!ind){alert('Indent '+no+' not found.');return;}
+        if(ind.status!=='Approved'){alert('Indent '+no+' is '+ind.status+'. Approve it first.');return;}
+        const used=Object.values((await get(ref(db,'invoices'))).val()||{}).find(i=>i.indentNo===no&&i.status!=='Rejected');
+        if(used){alert('Indent '+no+' is already on invoice '+used.id+'.');return;}
+        let inv=ind.invoiceNo;
+        if(!inv){inv=await window.__nextId('INV','inv');await update(ref(db,'stockIndents/'+no),{invoiceNo:inv});}
+        await loadBranchNames();
+        rows.dataset.inv=inv;rows.dataset.indent=no;
+        const f=form.querySelector('input[readonly]');if(f)f.value=inv;
+        $('ivDate').value=dt;$('ivDue').value=dt;
+        $('ivName').value=window.branchNameCache[ind.branchId||MAIN_BRANCH_ID]||'Main Branch';
+        rows.innerHTML=`<tr><td><input class="iv-d" value="${x(ind.item)}" readonly></td><td><input class="iv-q" type="number" value="${x(ind.qty)}" readonly></td><td><input class="iv-p" type="number" min="0" step="any" placeholder="Unit price"></td><td class="iv-a">KES 0.00</td><td></td></tr>`;
+        form.querySelector('[data-a="addrow"]')?.classList.add('u-hide');
+        form.classList.remove('u-hide');
+        rows.querySelector('.iv-p').dispatchEvent(new Event('input',{bubbles:true}));
+      }catch(err){alert('Could not open the invoice: '+err.message);}};
+    }
+    async function fillItems(){for(const sel of document.querySelectorAll('.si-item:not([data-f])')){sel.dataset.f=1;const v=Object.values((await get(ref(db,'stockItems'))).val()||{});sel.innerHTML=v.map(i=>`<option value="${x(i.name)}">${x(i.name)}</option>`).join('')+'<option value="other">Other material</option>';sel.dispatchEvent(new Event('change',{bubbles:true}));}}
+    setInterval(()=>{stockTabs();invoiceForm();fillItems();},700);
     })();
 </script>
 </body>
