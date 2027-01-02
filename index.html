@@ -3996,6 +3996,51 @@
       w.document.close();
     };
 
+    window.applyRegistrationAndCommission = async function () {
+      if (userRole !== 'admin') { alert('Only the Admin can do this.'); return; }
+      await syncOrgSettings();
+      const fee = Number(organisationSettings.registrationFee ?? 100) || 0;
+      if (!(fee > 0)) { alert('The registration fee is not set.'); return; }
+      const [mS, rS] = await Promise.all([get(ref(db, 'members')), get(ref(db, 'commissionRequests'))]);
+      const members = mS.val() || {}, reqs = rS.val() || {}, rid = k => 'REG_' + String(k).replace(/[.#$\/\[\]]/g, '_');
+      const plan = { charge: [], flag: [], award: [], review: [], pending: 0, done: 0 };
+      Object.entries(members).forEach(([k, m]) => {
+        const tx = Array.isArray(m.transactions) ? m.transactions : Object.values(m.transactions || {});
+        const hasFeeRow = tx.some(t => /registration fee/i.test(String(t.desc || '')) && Number(t.debit || 0) > 0);
+        const deposits = tx.reduce((n, t) => { const d = String(t.desc || ''), c = Number(t.credit === '-' ? 0 : t.credit || 0); return (c > 0 && !/loan|commission|interest|reversal|registration fee/i.test(d)) ? n + c : n; }, 0);
+        const paid = !!m.registrationFeeCharged || hasFeeRow;
+        if (!paid && deposits < fee) { plan.pending++; return; }
+        if (!paid) {
+          if (Number(m.savingsTotal || 0) >= fee) plan.charge.push([k, m]);
+          else { plan.review.push(`${m.name || k} (${m.nationalId || k}): saved KES ${deposits.toLocaleString()} but savings are now below the fee`); return; }
+        } else if (!m.registrationFeeCharged) plan.flag.push([k, m]);
+        const rq = reqs[rid(k)];
+        if (rq && rq.status === 'Accepted') { plan.done++; return; }
+        plan.award.push([k, m, rq]);
+      });
+      if (!plan.charge.length && !plan.flag.length && !plan.award.length) { alert(`Nothing to do. ${plan.done} paid member(s) already have their registration commission accepted and ${plan.pending} have not saved yet (they stay Pending).` + (plan.review.length ? '\n\nNeeds review:\n' + plan.review.join('\n') : '')); return; }
+      if (!confirm(`Apply registration fee and award commission?\n\n- Deduct the KES ${fee} registration fee from ${plan.charge.length} member(s) who saved but were never charged\n- Mark ${plan.flag.length} member(s) as registration paid\n- Send ${plan.award.length} registration commission request(s) to the Director to accept\n- ${plan.done} already accepted (skipped), ${plan.pending} have not saved (stay Pending, no commission)` + (plan.review.length ? `\n- ${plan.review.length} need review (skipped)` : '') + '\n\nCommission only appears on the staff commission tab after the Director accepts it.')) return;
+      const now = getNowISOString(); let charged = 0, awarded = 0;
+      for (const [k, m] of plan.charge) {
+        const claim = await runTransaction(ref(db, `regFeeCharged/${k}`), c => c === null ? { at: now } : undefined); if (!claim.committed) continue;
+        const tx = Array.isArray(m.transactions) ? [...m.transactions] : Object.values(m.transactions || {}), bal = Math.round((Number(m.savingsTotal) - fee) * 100) / 100;
+        tx.push({ date: now, desc: 'Registration Fee', account: 'Registration', note: 'Registration fee deducted (recorded by Admin)', debit: fee, credit: '-', balance: bal });
+        await update(ref(db, `members/${k}`), { savingsTotal: bal, transactions: tx, registrationFeeCharged: true, registrationFeePaid: fee });
+        await set(ref(db, `organisationTransactions/${Date.now()}${Math.floor(Math.random() * 1000)}`), { date: now, memberName: m.name || '', nationalId: m.nationalId || '', transactionType: 'Registration Fee', amount: fee, debit: 0, credit: fee, total: fee, branchId: m.branchId || '' });
+        charged++;
+      }
+      for (const [k] of plan.flag) await update(ref(db, `members/${k}`), { registrationFeeCharged: true });
+      for (const [k, m, rq] of plan.award) {
+        const id = rid(k);
+        if (!rq) await createCommissionRequest('REG', Number(m.registrationFeePaid || fee), { sourceId: k, memberKey: k, branchId: m.branchId || '', label: `${m.name || k} (${m.nationalId || k})` });
+        else if (rq.status !== 'Pending') await update(ref(db, 'commissionRequests/' + id), { status: 'Pending', declinedAt: null });
+        await update(ref(db, 'commissionRequests/' + id), { reopened: true, awardedBy: 'admin', awardedAt: now });
+        awarded++;
+      }
+      logAction(`Registration fee applied and commission sent to the Director: ${charged} member(s) charged, ${awarded} commission request(s)`, { branchId: '__admin', type: 'COMMISSION' });
+      alert(`Done. ${charged} member(s) charged the registration fee. ${awarded} commission request(s) are waiting for the Director in Commissions.` + (plan.review.length ? '\n\nNeeds review:\n' + plan.review.join('\n') : ''));
+      try { document.getElementById('tabBtnIncome').click(); } catch (e) { }
+    };
     window.switchTab = function(tabId, e) {
       document.querySelectorAll('#adminPanel .tab-btn').forEach(b => b.classList.remove('active'));
       document.querySelectorAll('#adminPanel .tab-content').forEach(c => c.classList.remove('active'));
@@ -5790,7 +5835,7 @@
       const [w,m,l,b,os,iv,it,is]=(await Promise.all(['withdrawals','members','loanRequests','branches','organisationSettings','investments','investmentTransactions','investmentSettings'].map(async p=>{try{return (await get(ref(db,p))).val()||{};}catch(e){return {};}})));
       const bn=id=>id?(b[id]?.name||id):'COT MAIN BRANCH',rows=[[],[],[],[],[]];
       const fee=Number(os.registrationFee??100);
-      Object.entries(m).forEach(([k,x])=>{const col=!!x.registrationFeeCharged;rows[0].push({t:+x.createdAt||0,b:x.branchId||'',c:[day(+x.createdAt),x.membershipNo||'-',x.name,bn(x.branchId),col?'Collected':'Pending',kes(fee)],a:fee,pend:!col});});
+      Object.entries(m).forEach(([k,x])=>{const col=!!x.registrationFeeCharged;const ff=Number(x.registrationFeePaid??fee);rows[0].push({t:+x.createdAt||0,b:x.branchId||'',c:[day(+x.createdAt),x.membershipNo||'-',x.name,bn(x.branchId),col?'Collected':'Pending',kes(ff)],a:ff,pend:!col});});
       Object.entries(w).filter(([,x])=>x.status==='Approved').forEach(([id,x])=>{
         const t=Date.parse(x.date)||0,wf=Number(x.withdrawalFee??(Number(x.transactionFee||0)-Number(x.serviceFee||0))),sf=Number(x.serviceFee||0),br=x.branchId||'';
         if(sf>0)rows[1].push({t,b:br,c:[day(t),'Withdrawal',id,x.name,bn(br),kes(sf)],a:sf});
@@ -5810,7 +5855,7 @@
       const T0=T[tab],ts=t=>t,list=D.rows[tab].filter(r=>(!from||r.t>=Date.parse(from))&&(!to||r.t<=Date.parse(to)+864e5-1)&&(!branch||r.b===undefined||r.b===(branch==='main'?'':branch))).sort((a,b)=>b.t-a.t);
       const coll=list.filter(r=>!r.pend),sum=a=>kes(r2(a.reduce((n,r)=>n+r.a,0)));
       panel.innerHTML=`<h3>Income</h3><div>${T.map((x,i)=>`<button class="lf-t${i===tab?' on':''}" data-t="${i}">${x.n}</button>`).join('')}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><label>From <input type="date" class="ic-f" value="${from}"></label><label>To <input type="date" class="ic-t" value="${to}"></label><select class="ic-b"><option value="">All branches</option><option value="main"${branch==='main'?' selected':''}>COT MAIN BRANCH</option>${Object.entries(D.br).map(([id,b])=>`<option value="${id}"${id===branch?' selected':''}>${esc(b.name)}</option>`).join('')}</select><button class="ic-x">Export CSV</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><label>From <input type="date" class="ic-f" value="${from}"></label><label>To <input type="date" class="ic-t" value="${to}"></label><select class="ic-b"><option value="">All branches</option><option value="main"${branch==='main'?' selected':''}>COT MAIN BRANCH</option>${Object.entries(D.br).map(([id,b])=>`<option value="${id}"${id===branch?' selected':''}>${esc(b.name)}</option>`).join('')}</select><button class="ic-x">Export CSV</button>${userRole==='admin'&&tab===0?'<button class="ic-reg" style="background:#1f6b45;color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer">Apply registration fee &amp; award commission</button>':''}</div>
       <div class="stats-grid"><div class="stat-card"><h3>${tab===4?'Organisation Share of Investment Profit':'Total '+T0.n}</h3><p>${sum(tab===0?coll:list)}</p>${tab===0?`<small>Pending: ${sum(list.filter(r=>r.pend))}</small>`:''}${tab===4?`<small>Total profit gained: ${kes(r2(list.reduce((n,r)=>n+r.p,0)))}</small>`:''}</div></div>
       <div style="overflow-x:auto"><table class="ic-tb"><thead><tr>${T0.h.map(h=>`<th>${h}</th>`).join('')}</tr><tr>${T0.h.map(()=>'<th><input class="ic-q" placeholder="Filter" style="width:100%;min-width:70px;padding:6px"></th>').join('')}</tr></thead><tbody>${list.map(r=>`<tr data-a="${r.a}" data-p="${r.pend?1:0}">${r.c.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${T0.h.length}">No records for these filters.</td></tr>`}</tbody><tfoot><tr><th colspan="${T0.h.length-1}">Total (shown)</th><th class="ic-sum"></th></tr></tfoot></table></div>`;
       const q=[...panel.querySelectorAll('.ic-q')],rowsEl=()=>[...panel.querySelectorAll('tbody tr[data-a]')];
@@ -5818,7 +5863,7 @@
       q.forEach(i=>i.oninput=()=>{rowsEl().forEach(tr=>tr.classList.toggle('wd-off',q.some((x,n)=>!(tr.cells[n]?.textContent||'').toLowerCase().includes(x.value.toLowerCase()))));total();});total();
       panel.querySelector('.ic-f').onchange=e=>{from=e.target.value;draw();};panel.querySelector('.ic-t').onchange=e=>{to=e.target.value;draw();};panel.querySelector('.ic-b').onchange=e=>{branch=e.target.value;draw();};
       panel.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=+b.dataset.t;draw();});
-      panel.querySelector('.ic-x').onclick=()=>{const rs=[T0.h,...rowsEl().filter(r=>!r.classList.contains('wd-off')).map(r=>[...r.cells].map(c=>c.textContent))];
+      {const rg=panel.querySelector('.ic-reg');if(rg)rg.onclick=()=>window.applyRegistrationAndCommission();}panel.querySelector('.ic-x').onclick=()=>{const rs=[T0.h,...rowsEl().filter(r=>!r.classList.contains('wd-off')).map(r=>[...r.cells].map(c=>c.textContent))];
         const csv=rs.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=T0.n.replace(/ /g,'_')+'.csv';a.click();};
     }
     async function render(){if(!ok())return;try{await load();draw();}catch(e){panel.innerHTML='<p>Could not load income: '+esc(e.message)+'</p>';}}
@@ -6354,7 +6399,7 @@
     };
 
     // ---------- 3. Expenses (commissions moved in + general + office) ----------
-    expP.innerHTML='<div class="dir-header"><h3>Expenses</h3></div><div class="ad-sub"><button data-p="comm" class="on">Commissions</button><button data-p="GENERAL">General Expense</button><button data-p="OFFICE">Office Expense</button></div><div id="exPaneComm"><div id="adCommClean" style="display:none;margin-bottom:10px"><button class="btn-submit" style="width:auto;background:#c0392b" id="adCommBtn">Clear non-accepted commission transactions</button></div></div><div id="exPaneExp" hidden></div>';
+    expP.innerHTML='<div class="dir-header"><h3>Expenses</h3></div><div class="ad-sub"><button data-p="comm" class="on">Commissions</button><button data-p="GENERAL">General Expense</button><button data-p="OFFICE">Office Expense</button></div><div id="exPaneComm"><div id="adCommClean" style="display:none;margin-bottom:10px"><button class="btn-submit" style="width:auto;background:#c0392b" id="adCommBtn">Clear non-accepted commission transactions</button><button class="btn-submit" style="width:auto;background:#7b241c;margin-left:8px" id="adCommAllBtn">Clear ALL commission transaction history</button></div></div><div id="exPaneExp" hidden></div>';
     $('exPaneComm').appendChild($('commissionsTab'));
     $('exPaneComm').insertAdjacentHTML('afterbegin','<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin:0 0 10px"><label>From <input type="date" id="cmRf"></label><label>To <input type="date" id="cmRt"></label><button class="btn-submit" style="width:auto;margin:0" id="cmRg">Custom Period Report</button></div><div id="cmRepOut"></div>');
     $('cmRg').onclick=safe(async()=>{const f=$('cmRf').value,t=$('cmRt').value,all=Object.values((await get(ref(db,'commissionRequests'))).val()||{}).filter(r=>r.status==='Accepted');
@@ -6391,6 +6436,31 @@
       if(!confirm(`Clear ${rm.length} commission transaction(s) that are not Accepted?\n\n${Object.entries(by).map(([k,v])=>k+': '+v).join('\n')}\n\nAccepted commissions are kept. A backup is saved before deleting.`))return;
       const bk=Object.fromEntries(rm);await set(ref(db,'cleanupBackups/commissions_'+Date.now()),{at:getNowISOString(),by:actor(),removed:bk});
       const u={};rm.forEach(([k])=>u['commissionRequests/'+k]=null);await update(ref(db),u);alert(`Cleared ${rm.length} transaction(s). Accepted commissions were kept.`);loadAllCommissions();});
+    $('adCommAllBtn').onclick=safe(async()=>{
+      if(userRole!=='admin'){alert('Only the Admin can clear commission transaction history.');return;}
+      const [mS,pS,clS,cbS]=await Promise.all([get(ref(db,'managers')),get(ref(db,'staffCommissions')),get(ref(db,'commissionLedger')),get(ref(db,'commissionBalance'))]);
+      const mgrs=mS.val()||{},pools=pS.val()||{},cledger=clS.val()||{},cbal=cbS.val()||{},bk={managers:{},pools:{}},u={};
+      let entries=0,wallets=0;const lines=[];
+      Object.entries(mgrs).forEach(([k,m])=>{const h=Array.isArray(m.commissionsHistory)?m.commissionsHistory:Object.values(m.commissionsHistory||{});if(!h.length)return;
+        const net=r2(h.reduce((n,x)=>n+Number(x.amount||0),0));entries+=h.length;wallets+=Number(m.commissionWallet||0);
+        bk.managers[k]={username:m.username||k,wallet:m.commissionWallet||0,history:m.commissionsHistory};u['managers/'+k+'/commissionsHistory']=null;lines.push(`${m.name||m.username||k}: ${h.length} entries (net ${kes(net)})`);});
+      Object.entries(pools).forEach(([k,pd])=>{const h=Object.values(pd.history||{});if(!h.length)return;
+        const net=r2(h.reduce((n,x)=>n+Number(x.amount||0),0));entries+=h.length;wallets+=Number(pd.wallet||0);
+        bk.pools[k]={wallet:pd.wallet||0,history:pd.history};u['staffCommissions/'+k+'/history']=null;lines.push(`${k==='director'?'Director (pool)':k==='admin'?'System Admin':k}: ${h.length} entries (net ${kes(net)})`);});
+      let lcount=0;Object.values(cledger).forEach(l=>{lcount+=Object.keys(l||{}).length;});
+      const memBal=r2(Object.values(cbal).reduce((n,v)=>n+Number(v||0),0));
+      if(lcount){entries+=lcount;bk.memberLedger=cledger;u['commissionLedger']=null;lines.push(`Member commission directories (My Commissions): ${lcount} entries`);}
+      if(!entries){alert('There are no commission transactions to clear.');return;}
+      if(!confirm(`Clear ALL ${entries} commission transaction(s) and keep the list empty?\n\n${lines.join('\n')}\n\nA full backup is saved first. Wallet balances are NOT changed unless you choose that on the next step.`))return;
+      const typed=prompt('Type CLEAR to confirm (capital letters not needed).');
+      const okTyped=typed!==null&&String(typed).trim().toUpperCase()==='CLEAR';
+      if(!okTyped&&!(typed===null&&confirm('The confirmation box could not collect your answer. Clear all commission transactions now?'))){alert('Cancelled. Nothing was changed.');return;}
+      const resetWallets=confirm(`Also set the commission wallet balances of these accounts to 0.00?\n\nCurrent wallets total ${kes(wallets)} and members' commission balances total ${kes(memBal)}.\nOK = reset all of them to 0.00\nCancel = leave the balances as they are`);
+      await set(ref(db,'cleanupBackups/commissionHistory_'+Date.now()),{at:getNowISOString(),by:actor(),walletsReset:resetWallets,memberBalances:cbal,removed:bk});
+      if(resetWallets){Object.keys(bk.managers).forEach(k=>u['managers/'+k+'/commissionWallet']=0);Object.keys(bk.pools).forEach(k=>u['staffCommissions/'+k+'/wallet']=0);Object.keys(cbal).forEach(k=>u['commissionBalance/'+k]=0);}
+      await update(ref(db),u);
+      alert(`Cleared ${entries} commission transaction(s). The list is now empty.`+(resetWallets?' Balances were set to 0.00.':' Balances were left unchanged.')+' Refresh the page to see the empty lists everywhere.');
+      loadAllCommissions();});
 
     // ---------- 4. Invoice management ----------
     const invHost=async(host,mode)=>{
