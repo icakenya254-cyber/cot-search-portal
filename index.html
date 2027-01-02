@@ -5835,16 +5835,17 @@
       const [w,m,l,b,os,iv,it,is]=(await Promise.all(['withdrawals','members','loanRequests','branches','organisationSettings','investments','investmentTransactions','investmentSettings'].map(async p=>{try{return (await get(ref(db,p))).val()||{};}catch(e){return {};}})));
       const bn=id=>id?(b[id]?.name||id):'COT MAIN BRANCH',rows=[[],[],[],[],[]];
       const fee=Number(os.registrationFee??100);
-      Object.entries(m).forEach(([k,x])=>{const col=!!x.registrationFeeCharged;const ff=Number(x.registrationFeePaid??fee);rows[0].push({t:+x.createdAt||0,b:x.branchId||'',c:[day(+x.createdAt),x.membershipNo||'-',x.name,bn(x.branchId),col?'Collected':'Pending',kes(ff)],a:ff,pend:!col});});
+      Object.entries(m).forEach(([k,x])=>{const _tx=Array.isArray(x.transactions)?x.transactions:Object.values(x.transactions||{});const col=!!x.registrationFeeCharged||!x.branchId||x.branchId===MAIN_BRANCH_ID||_tx.some(t=>/registration fee/i.test(String(t.desc||''))&&Number(t.debit||0)>0);const ff=Number(x.registrationFeePaid??fee);rows[0].push({t:+x.createdAt||0,b:x.branchId||'',c:[day(+x.createdAt),x.membershipNo||'-',x.name,bn(x.branchId),col?'Collected':'Pending',kes(ff)],a:ff,pend:!col});});
       Object.entries(w).filter(([,x])=>x.status==='Approved').forEach(([id,x])=>{
-        const t=Date.parse(x.date)||0,wf=Number(x.withdrawalFee??(Number(x.transactionFee||0)-Number(x.serviceFee||0))),sf=Number(x.serviceFee||0),br=x.branchId||'';
+        const t=Date.parse(x.approvedAt||x.date)||Date.parse(x.date)||0,tf=Number(x.transactionFee||0),sf=x.serviceFee!=null?Number(x.serviceFee||0):Math.min(tf,Number(os.serviceFee??50)||0),wf=x.withdrawalFee!=null?Number(x.withdrawalFee||0):Math.max(0,tf-sf),br=x.branchId||'';
         if(sf>0)rows[1].push({t,b:br,c:[day(t),'Withdrawal',id,x.name,bn(br),kes(sf)],a:sf});
         if(wf>0)rows[2].push({t,b:br,c:[day(t),x.withdrawalPeriodName||'-',id,x.name,bn(br),kes(wf)],a:wf});});
       Object.entries(l).filter(([,x])=>x.disbursed).forEach(([id,x])=>{
         const f=Number(x.fee||0),br=x.branchId||'',t=Date.parse(x.disbursed)||0;
         if(f>0)rows[1].push({t,b:br,c:[day(t),'Loan',id,x.name,bn(br),kes(f)],a:f});
-        const i=r2(Number(x.charged||0)-f);
-        if(i>0){const lt=Math.max(t,...Object.values(x.log||{}).map(p=>Date.parse(p.date)||0));rows[3].push({t:lt,b:br,c:[day(lt),id,x.name,bn(br),kes(x.amount),(i/x.amount*100).toFixed(2),kes(i)],a:i});}});
+        const act=x.status==='Active',days=Math.max(1,Math.round((Date.now()-t)/864e5)),tiers=x.tiers||[[15,5],[30,8],[45,10],[60,12],[75,14],[90,15]],rt=(tiers.find(z=>days<=z[0])||tiers[tiers.length-1])[1];
+        const i=act?r2(Math.max(Number(x.charged||0),Number(x.amount||0)*rt/100+f)-f):r2(Number(x.charged||0)-f);
+        if(i>0){const lt=act?t:Math.max(t,...Object.values(x.log||{}).map(p=>Date.parse(p.date)||0));rows[3].push({t:lt,b:br,pend:act,c:[day(lt),id,x.name,bn(br),kes(x.amount),(i/x.amount*100).toFixed(2),kes(i)+(act?' (accrued)':'')],a:i});}});
       const mr=Math.min(100,Math.max(0,Number(is.profitRate||0))),orr=100-mr;
       Object.entries(iv).forEach(([id,x])=>{const ts=Object.values(it).filter(y=>y.investmentId===id),rec=r2(ts.reduce((n,y)=>n+Number(y.amount||0),0)),pr=Math.max(0,r2(rec-Number(x.amount||0)));
         if(pr<=0)return;const t=Math.max(Date.parse(x.investmentDate||x.startDate)||0,...ts.map(y=>Date.parse(y.transactionDate)||0)),org=r2(pr*orr/100);
@@ -5856,7 +5857,7 @@
       const coll=list.filter(r=>!r.pend),sum=a=>kes(r2(a.reduce((n,r)=>n+r.a,0)));
       panel.innerHTML=`<h3>Income</h3><div>${T.map((x,i)=>`<button class="lf-t${i===tab?' on':''}" data-t="${i}">${x.n}</button>`).join('')}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><label>From <input type="date" class="ic-f" value="${from}"></label><label>To <input type="date" class="ic-t" value="${to}"></label><select class="ic-b"><option value="">All branches</option><option value="main"${branch==='main'?' selected':''}>COT MAIN BRANCH</option>${Object.entries(D.br).map(([id,b])=>`<option value="${id}"${id===branch?' selected':''}>${esc(b.name)}</option>`).join('')}</select><button class="ic-x">Export CSV</button>${userRole==='admin'&&tab===0?'<button class="ic-reg" style="background:#1f6b45;color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer">Apply registration fee &amp; award commission</button>':''}</div>
-      <div class="stats-grid"><div class="stat-card"><h3>${tab===4?'Organisation Share of Investment Profit':'Total '+T0.n}</h3><p>${sum(tab===0?coll:list)}</p>${tab===0?`<small>Pending: ${sum(list.filter(r=>r.pend))}</small>`:''}${tab===4?`<small>Total profit gained: ${kes(r2(list.reduce((n,r)=>n+r.p,0)))}</small>`:''}</div></div>
+      <div class="stats-grid"><div class="stat-card"><h3>${tab===4?'Organisation Share of Investment Profit':'Total '+T0.n}</h3><p>${sum(tab===0||tab===3?coll:list)}</p>${tab===0||tab===3?`<small>${tab===3?'Accrued on active loans (not yet collected)':'Pending'}: ${sum(list.filter(r=>r.pend))}</small>`:''}${tab===4?`<small>Total profit gained: ${kes(r2(list.reduce((n,r)=>n+r.p,0)))}</small>`:''}</div></div>
       <div style="overflow-x:auto"><table class="ic-tb"><thead><tr>${T0.h.map(h=>`<th>${h}</th>`).join('')}</tr><tr>${T0.h.map(()=>'<th><input class="ic-q" placeholder="Filter" style="width:100%;min-width:70px;padding:6px"></th>').join('')}</tr></thead><tbody>${list.map(r=>`<tr data-a="${r.a}" data-p="${r.pend?1:0}">${r.c.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${T0.h.length}">No records for these filters.</td></tr>`}</tbody><tfoot><tr><th colspan="${T0.h.length-1}">Total (shown)</th><th class="ic-sum"></th></tr></tfoot></table></div>`;
       const q=[...panel.querySelectorAll('.ic-q')],rowsEl=()=>[...panel.querySelectorAll('tbody tr[data-a]')];
       const total=()=>{panel.querySelector('.ic-sum').textContent=kes(r2(rowsEl().filter(r=>!r.classList.contains('wd-off')&&r.dataset.p!=='1').reduce((n,r)=>n+Number(r.dataset.a),0)));};
@@ -6662,6 +6663,108 @@
         Object.entries(add).forEach(([mk,amt])=>{const m=ms[mk],tx=Array.isArray(m.transactions)?m.transactions.slice():Object.values(m.transactions||{}),bal=r2(Number(m.savingsTotal||0)+amt);tx.push({date:now,desc:'Registration Fee Refund',note:'Duplicate registration fee removed',debit:'-',credit:amt,balance:bal});u[`members/${mk}/savingsTotal`]=bal;u[`members/${mk}/transactions`]=tx;});}
       await backup('giftedHandRegFees',bk);await update(ref(db),u);alert(`Gifted Hand registration fees corrected. Records removed/adjusted: ${delOrg.length+wdFix.length}.`);});
     })();
+
+    // ===== RESTORE ACCEPTED REGISTRATION COMMISSIONS FOR GIFTED HAND (add-on) =====
+    async function selfHeadReroute(r, memberKey) {
+      if (!r || !r.headUsername || !memberKey) return r;
+      const hm = (await get(ref(db, `managers/${String(r.headUsername).toLowerCase().replace(/[^a-z0-9]/g, '_')}`))).val();
+      if (!hm || (await memberKeyForStaff(hm)) !== memberKey) return r;
+      const main = await resolveBranchHead('');
+      if (main === r.headUsername) return r;
+      const n = { ...r };
+      if (main) n.headUsername = main; else { n.adminAmount = Number(r.adminAmount || 0) + Number(r.headAmount || 0); n.headAmount = 0; n.headUsername = ''; }
+      return n;
+    }
+    window.restoreGiftedHandCommissions = async function () {
+      if (userRole !== 'admin' && userRole !== 'director') { alert('Only the Admin or Director can do this.'); return; }
+      try {
+        await syncOrgSettings();
+        const fee = Number(organisationSettings.registrationFee ?? 100) || 0;
+        const bS = (await get(ref(db, 'branches'))).val() || {};
+        const g = Object.entries(bS).find(([, b]) => /gifted/i.test(b.name || ''));
+        if (!g) { alert('No branch named "Gifted Hand" was found.'); return; }
+        const gid = g[0];
+        const [mS, rS, pS] = await Promise.all([get(ref(db, 'members')), get(ref(db, 'commissionRequests')), get(ref(db, 'commissionPaid'))]);
+        const members = Object.entries(mS.val() || {}).filter(([, m]) => String(m.branchId || '') === gid), reqs = rS.val() || {}, paid = pS.val() || {};
+        if (!members.length) { alert('Gifted Hand has no members.'); return; }
+        const rid = k => 'REG_' + String(k).replace(/[.#$\/\[\]]/g, '_');
+        const todo = [], done = [];
+        members.forEach(([k, m]) => { const id = rid(k), rq = reqs[id]; (rq && rq.status === 'Accepted' && paid[id]) ? done.push(k) : todo.push([k, m, rq]); });
+        const sp = getSplitSettings().reg, head = await resolveBranchHead(gid), n = todo.length, base = n * fee;
+        const fm = v => 'KES ' + Number(v).toLocaleString();
+        if (!n) { alert(`All ${members.length} Gifted Hand members already have their registration commission accepted and credited. Nothing to restore.`); return; }
+        if (!confirm(`Gifted Hand: ${members.length} member(s). ${done.length} already accepted and credited.\n\nRestore ${n} accepted registration commission(s) of ${fm(fee)} each:\n- Branch Head${head ? ' (' + head + ')' : ' (none assigned: goes to Admin)'}: ${fm(base * (head ? sp.branchHead : 0) / 100)}\n- Director: ${fm(base * sp.director / 100)}\n- Admin: ${fm(base * (sp.admin + (head ? 0 : sp.branchHead)) / 100)}\n\nEach one is recorded as Accepted and credited once only.`)) return;
+        const now = getNowISOString(); let ok = 0;
+        for (const [k, m, rq0] of todo) {
+          const id = rid(k), label = `${m.name || k} (${m.nationalId || k})`;
+          if (!rq0) await createCommissionRequest('REG', Number(m.registrationFeePaid || fee), { sourceId: k, memberKey: k, branchId: gid, label });
+          let r = (await get(ref(db, 'commissionRequests/' + id))).val(); if (!r) continue;
+          { const rr = await selfHeadReroute(r, k); if (rr !== r) { r = rr; await update(ref(db, 'commissionRequests/' + id), { headUsername: r.headUsername, headAmount: r.headAmount, adminAmount: r.adminAmount }); } }
+          const win = await getCommissionWindow(r.branchId);
+          const mark = await runTransaction(ref(db, `commissionPaid/${id}`), c => c === null ? { at: now, restored: true } : undefined);
+          if (mark.committed) {
+            const tail = ` - ${label}`, what = 'registration fee', type = 'MEMBER_REGISTRATION', b = Number(r.base).toLocaleString();
+            await creditPoolCommission('director', r.directorAmount, type, `Director commission on ${what} (KES ${b})${tail}`);
+            if (r.headAmount > 0 && r.headUsername) await creditManagerCommission(r.headUsername, r.headAmount, type, `Branch Head commission on ${what} (KES ${b})${tail}`);
+            await creditPoolCommission('admin', r.adminAmount, type, `System Admin commission on ${what} (KES ${b})${tail}`);
+          }
+          await update(ref(db, 'commissionRequests/' + id), { status: 'Accepted', reopened: true, acceptedAt: r.acceptedAt || now, acceptedBy: userRole + ' (restored)', periodId: win.periodId || r.periodId || '', periodName: win.name || r.periodName || '' });
+          try { await notifyCommissionRecipients(r, id, win); } catch (ne) { console.warn('Commission notice failed', ne); }
+          ok++;
+        }
+        logAction(`Restored ${ok} accepted registration commission(s) for Gifted Hand`, { branchId: '__admin', type: 'COMMISSION' });
+        alert(`Restored ${ok} accepted registration commission(s) for Gifted Hand.`);
+        if (window.loadAllCommissions) loadAllCommissions(); if (typeof loadCommissionRequests === 'function') loadCommissionRequests();
+      } catch (e) { console.error(e); alert('Could not restore commissions: ' + e.message); }
+    };
+    (() => { const bar = document.querySelector('#commissionsTab .dir-actions'); if (bar) bar.insertAdjacentHTML('beforeend', '<button class="btn-submit" style="background:#1b4d3e" onclick="restoreGiftedHandCommissions()">Restore Gifted Hand Accepted Commissions</button>'); })();
+
+    // A Branch Head's own commission (as a member) is paid to the main branch head, including commissions already accepted.
+    window.routeMemberCommissionToMainHead = async function (nameQ) {
+      if (userRole !== 'admin' && userRole !== 'director') { alert('Only the Admin or Director can do this.'); return; }
+      try {
+        const q = String(nameQ || prompt('Member name whose commission must go to the main branch head:', 'Sarah Murunga') || '').trim().toLowerCase(); if (!q) return;
+        const ms = Object.entries((await get(ref(db, 'members'))).val() || {}).filter(([, m]) => String(m.name || '').toLowerCase().includes(q));
+        if (!ms.length) { alert('No member found with that name.'); return; }
+        let pick = ms[0]; if (ms.length > 1) { const n = prompt('Several members match. Type the number:\n' + ms.map(([, m], i) => `${i + 1}. ${m.name} (${m.nationalId || ''})`).join('\n')); pick = ms[(Number(n) || 0) - 1]; if (!pick) return; }
+        const [k, m] = pick, main = await resolveBranchHead('');
+        const all = Object.entries((await get(ref(db, 'commissionRequests'))).val() || {}).filter(([, r]) => r.memberKey === k && r.headUsername && (r.status === 'Accepted' || r.status === 'Pending'));
+        const todo = [];
+        for (const [id, r] of all) { const rr = await selfHeadReroute(r, k); if (rr !== r) todo.push([id, r, rr]); }
+        if (!todo.length) { alert(`${m.name}'s commissions are already routed correctly (or ${m.name} is not the Branch Head on any commission). Main branch head: ${main || 'none assigned (goes to Admin)'}.`); return; }
+        const tot = todo.reduce((n, [, r]) => n + Number(r.headAmount || 0), 0);
+        if (!confirm(`Move the Branch Head share of ${todo.length} commission(s) for ${m.name} (KES ${tot.toLocaleString()}) from ${todo[0][1].headUsername} to the main branch head${main ? ' (' + main + ')' : ' (none assigned, so to the Admin)'}?\n\nAccepted commissions are reversed from the current head and credited to the new one.`)) return;
+        for (const [id, r, rr] of todo) {
+          if (r.status === 'Accepted') {
+            const tail = r.label ? ` - ${r.label}` : '', what = r.kind === 'REG' ? 'registration fee' : 'withdrawal transaction fees', type = r.kind === 'REG' ? 'MEMBER_REGISTRATION' : 'WITHDRAWAL_COMMISSION';
+            if (Number(r.headAmount) > 0) await creditManagerCommission(r.headUsername, -Number(r.headAmount), 'COMMISSION_REVERSAL', `Rerouted to main branch head${tail}`);
+            if (rr.headUsername && Number(rr.headAmount) > 0) await creditManagerCommission(rr.headUsername, Number(rr.headAmount), type, `Branch Head commission on ${what} (KES ${Number(r.base).toLocaleString()})${tail}`);
+            else if (Number(rr.adminAmount) > Number(r.adminAmount)) await creditPoolCommission('admin', Number(rr.adminAmount) - Number(r.adminAmount), type, `System Admin commission (unassigned Branch Head share) on ${what}${tail}`);
+          }
+          await update(ref(db, 'commissionRequests/' + id), { headUsername: rr.headUsername, headAmount: rr.headAmount, adminAmount: rr.adminAmount, rerouted: true, reroutedAt: getNowISOString() });
+        }
+        logAction(`Commission of ${m.name} routed to the main branch head (${todo.length} request(s))`, { branchId: '__admin', type: 'COMMISSION' });
+        alert(`Done. ${todo.length} commission(s) of ${m.name} now go to ${main || 'the Admin'}.`);
+        if (window.loadAllCommissions) loadAllCommissions(); if (typeof loadCommissionRequests === 'function') loadCommissionRequests();
+      } catch (e) { console.error(e); alert('Could not reroute: ' + e.message); }
+    };
+    (() => { const bar = document.querySelector('#commissionsTab .dir-actions'); if (bar) bar.insertAdjacentHTML('beforeend', '<button class="btn-submit" style="background:#1b4d3e" onclick="routeMemberCommissionToMainHead()">Route Member Commission to Main Branch Head</button>'); })();
+
+    // Members whose registration fee row exists in their statement but who are not flagged as paid (so they would be charged again on withdrawal)
+    window.markDeductedRegFeesPaid = async function () {
+      if (userRole !== 'admin' && userRole !== 'director') { alert('Only the Admin or Director can do this.'); return; }
+      try {
+        const ms = Object.entries((await get(ref(db, 'members'))).val() || {});
+        const isMain = m => !m.branchId || m.branchId === MAIN_BRANCH_ID;
+        const todo = ms.filter(([, m]) => !m.registrationFeeCharged && (isMain(m) || (Array.isArray(m.transactions) ? m.transactions : Object.values(m.transactions || {})).some(t => /registration fee/i.test(String(t.desc || '')) && Number(t.debit || 0) > 0)));
+        if (!todo.length) { alert('Every main branch member and every member whose registration fee was deducted is already marked as paid.'); return; }
+        if (!confirm(`Mark ${todo.length} member(s) as registration fee paid?\n\n${todo.map(([, m]) => (m.name || '') + ' (' + (m.nationalId || '') + ')').join('\n')}\n\nThis stops the fee being charged again on their first withdrawal.`)) return;
+        const u = {}; todo.forEach(([k]) => u[`members/${k}/registrationFeeCharged`] = true);
+        await update(ref(db), u); alert(`Marked ${todo.length} member(s) as paid.`);
+        try { document.getElementById('tabBtnIncome').click(); } catch (e) { }
+      } catch (e) { console.error(e); alert('Could not update: ' + e.message); }
+    };
+    (() => { const bar = document.querySelector('#commissionsTab .dir-actions'); if (bar) bar.insertAdjacentHTML('beforeend', '<button class="btn-submit" style="background:#6c757d" onclick="markDeductedRegFeesPaid()">Mark Deducted Registration Fees as Paid</button>'); })();
 </script>
 </body>
 </html>
